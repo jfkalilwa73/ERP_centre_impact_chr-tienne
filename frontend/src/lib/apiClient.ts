@@ -14,6 +14,17 @@ export const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
+  // FormData : laisser le navigateur poser multipart + boundary
+  // (sinon le Content-Type JSON par défaut fait échouer l'upload photo).
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    const headers = config.headers as { delete?: (name: string) => void } & Record<string, unknown>
+    if (typeof headers.delete === 'function') {
+      headers.delete('Content-Type')
+    } else {
+      delete headers['Content-Type']
+    }
+  }
+
   const token = useAuthStore.getState().accessToken
   if (token) {
     config.headers.Authorization = `Bearer ${token}`

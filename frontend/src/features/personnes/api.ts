@@ -41,9 +41,8 @@ export async function updatePersonne(personneId: string, payload: PersonneUpdate
 export async function uploadPersonnePhoto(personneId: string, photo: File): Promise<Personne> {
   const formData = new FormData()
   formData.append('photo', photo)
-  const { data } = await api.post<Personne>(`/personnes/${personneId}/photo`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  })
+  // Ne pas forcer Content-Type : le navigateur doit ajouter le boundary multipart.
+  const { data } = await api.post<Personne>(`/personnes/${personneId}/photo`, formData)
   return data
 }
 
