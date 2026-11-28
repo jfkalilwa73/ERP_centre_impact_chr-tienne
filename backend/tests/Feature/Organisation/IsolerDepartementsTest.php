@@ -132,4 +132,33 @@ class IsolerDepartementsTest extends TestCase
             'password' => 'password',
         ])->assertOk();
     }
+
+    public function test_superviseur_liste_mais_pas_la_fiche_individuelle(): void
+    {
+        [$deptA, $deptB] = $this->deuxDepartements();
+        $user = $this->compteSansAccesLarge();
+        $personne = $this->lierPersonne($user);
+
+        foreach ([$deptA, $deptB] as $dept) {
+            AffecterDepartement::query()->create([
+                'id_personne' => $personne->id_personne,
+                'id_departement' => $dept->id_departement,
+                'fonction' => 'Superviseur',
+                'date_debut' => now(),
+                'actif' => true,
+            ]);
+        }
+
+        $this->seConnecter($user);
+
+        $liste = $this->getJson('/api/v1/departements')->assertOk();
+        $ids = collect($liste->json('data'))->pluck('idDepartement')->sort()->values()->all();
+        $this->assertSame(
+            collect([$deptA->id_departement, $deptB->id_departement])->sort()->values()->all(),
+            $ids,
+        );
+
+        $this->getJson("/api/v1/departements/{$deptA->id_departement}")->assertForbidden();
+        $this->getJson("/api/v1/departements/{$deptB->id_departement}")->assertForbidden();
+    }
 }

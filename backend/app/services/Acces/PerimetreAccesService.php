@@ -50,7 +50,44 @@ class PerimetreAccesService
             return true;
         }
 
-        return in_array($departementId, $this->idsDepartementsAutorises($user), true);
+        $personneId = $user->personne?->id_personne;
+        if (! $personneId) {
+            return false;
+        }
+
+        $affectations = AffecterDepartement::query()
+            ->where('id_personne', $personneId)
+            ->where('id_departement', $departementId)
+            ->where('actif', true)
+            ->get(['fonction']);
+
+        foreach ($affectations as $affectation) {
+            if ($this->estFonctionLeadership($affectation->fonction)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Chef / Adjoint : accès à la fiche individuelle. Superviseur = non. */
+    private function estFonctionLeadership(?string $fonction): bool
+    {
+        $valeur = mb_strtolower(trim((string) $fonction));
+        if ($valeur === '') {
+            return false;
+        }
+        if (str_contains($valeur, 'superviseur')) {
+            return false;
+        }
+        if ($valeur === 'chef' || str_contains($valeur, 'chef de')) {
+            return true;
+        }
+        if (str_contains($valeur, 'adjoint')) {
+            return true;
+        }
+
+        return false;
     }
 
     private function codes(User $user): array
