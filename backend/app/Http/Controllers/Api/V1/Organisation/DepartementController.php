@@ -8,6 +8,7 @@ use App\Http\Requests\Organisation\UpdateDepartementRequest;
 use App\Http\Resources\Organisation\DepartementResource;
 use App\Services\Organisation\DepartementService;
 use Illuminate\Http\JsonResponse;
+use App\Services\Acces\PerimetreAccesService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
@@ -15,19 +16,27 @@ use OpenApi\Attributes as OA;
 class DepartementController extends Controller
 {
     public function __construct(
-        private DepartementService $departements
+        private DepartementService $departements,
+        private PerimetreAccesService $perimetre,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         $page = max(1, (int) $request->query('page', 1));
         $limit = min(100, max(1, (int) $request->query('limit', 20)));
+        $user = $request->user();
+
+        $idsAutorises = null;
+        if ($user && ! $this->perimetre->estAccesLarge($user)) {
+            $idsAutorises = $this->perimetre->idsDepartementsAutorises($user);
+        }
 
         $resultat = $this->departements->lister(
             $page,
             $limit,
             $request->query('q'),
             $request->query('siteId'),
+            $idsAutorises,
         );
 
         return response()->json([
@@ -77,9 +86,16 @@ class DepartementController extends Controller
         );
     }
 
-    public function show(string $departementId): JsonResponse
+    public function show(Request $request, string $departementId): JsonResponse
     {
-        return response()->json((new DepartementResource($this->departements->trouver($departementId)))->resolve());
+        $departement = $this->departements->trouver($departementId);
+        $user = $request->user();
+
+        if ($user && ! $this->perimetre->peutVoirDepartement($user, $departementId)) {
+            abort(403, 'Vous n’avez pas accès à ce département.');
+        }
+
+        return response()->json((new DepartementResource($departement))->resolve());
     }
 
     public function update(UpdateDepartementRequest $request, string $departementId): JsonResponse

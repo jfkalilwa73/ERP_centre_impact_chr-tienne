@@ -32,9 +32,17 @@ class DepartementService
         return $departement;
     }
 
-    public function lister(int $page, int $limit, ?string $recherche, ?string $siteId)
+    public function lister(int $page, int $limit, ?string $recherche, ?string $siteId, ?array $idsAutorises = null)
     {
         $requete = Departement::query()->orderBy('nom');
+
+        if (is_array($idsAutorises)) {
+            if ($idsAutorises === []) {
+                $requete->whereRaw('1 = 0');
+            } else {
+                $requete->whereIn('id_departement', $idsAutorises);
+            }
+        }
 
         if ($siteId) {
             $requete->where('id_site', $siteId);
