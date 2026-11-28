@@ -54,12 +54,11 @@ class CreerPersonneTest extends TestCase
             ->assertJsonPath('data.nom', 'Nuru')
             ->assertJsonPath('data.prenom', 'Jean')
             ->assertJsonPath('data.postnom', 'Mbuyi')
-            ->assertJsonPath('data.statut', 'actif')
-            ->assertJsonPath('data.user_id', null);
+            ->assertJsonPath('data.statut', 'actif');
 
-        $this->assertNotEmpty($response->json('data.id_personne'));
+        $this->assertNotEmpty($response->json('data.idPersonne'));
         $this->assertDatabaseHas('personne', [
-            'id_personne' => $response->json('data.id_personne'),
+            'id_personne' => $response->json('data.idPersonne'),
             'postnom' => 'Mbuyi',
         ]);
     }

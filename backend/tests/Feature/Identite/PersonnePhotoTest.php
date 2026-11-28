@@ -71,6 +71,6 @@ class PersonnePhotoTest extends TestCase
         return $this->postJson('/api/v1/personnes', [
             'nom' => 'Nuru',
             'prenom' => 'Jean',
-        ])->assertCreated()->json('idPersonne');
+        ])->assertCreated()->json('data.idPersonne');
     }
 }
