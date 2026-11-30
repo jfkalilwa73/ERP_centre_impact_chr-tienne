@@ -8,6 +8,7 @@ use App\Http\Requests\Organisation\UpdateDepartementRequest;
 use App\Http\Resources\Organisation\DepartementResource;
 use App\Services\Organisation\DepartementService;
 use Illuminate\Http\JsonResponse;
+use App\Services\Acces\AccesPageService;
 use App\Services\Acces\PerimetreAccesService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,6 +19,7 @@ class DepartementController extends Controller
     public function __construct(
         private DepartementService $departements,
         private PerimetreAccesService $perimetre,
+        private AccesPageService $accesPages,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -94,6 +96,8 @@ class DepartementController extends Controller
         if ($user && ! $this->perimetre->peutVoirDepartement($user, $departementId)) {
             abort(403, 'Vous n’avez pas accès à ce département.');
         }
+
+        $this->accesPages->exigerPageUnite($user, 'departement', $departementId, 'tableau');
 
         return response()->json((new DepartementResource($departement))->resolve());
     }

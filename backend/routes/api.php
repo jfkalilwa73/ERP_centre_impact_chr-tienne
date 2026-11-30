@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Organisation\AffectationDepartementController;
 use App\Http\Controllers\Api\V1\Audit\AuditLogController;
 use App\Http\Controllers\Api\V1\Famille\FamilleDiscipleController;
 use App\Http\Controllers\Api\V1\Acces\VerifierDroitController;
+use App\Http\Controllers\Api\V1\Acces\AccesPageController;
 use App\Http\Controllers\Api\V1\Famille\FamilleImpactController;
 use App\Http\Controllers\Api\V1\Famille\AffectationFamilleController;
 use App\Http\Controllers\Api\V1\Identite\MembreController;
@@ -37,6 +38,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/personnes/{personneId}', [PersonneController::class, 'show']);
         Route::patch('/personnes/{personneId}', [PersonneController::class, 'update']);
         Route::get('/personnes/{personneId}/departements', [AffectationDepartementController::class, 'index']);
+        Route::get('/personnes/{personneId}/acces-pages', [AccesPageController::class, 'index']);
+        Route::put('/personnes/{personneId}/acces-pages/{typeUnite}/{uniteId}', [AccesPageController::class, 'update'])->middleware('permission:roles.manage');
+        Route::delete('/personnes/{personneId}/acces-pages/{typeUnite}/{uniteId}', [AccesPageController::class, 'destroy'])->middleware('permission:roles.manage');
         Route::post('/personnes', [PersonneController::class, 'store']);
         Route::post('/identite/personnes', [PersonneController::class, 'store']);
         Route::post('/personnes/{personneId}/photo', [PersonnePhotoController::class, 'store']);

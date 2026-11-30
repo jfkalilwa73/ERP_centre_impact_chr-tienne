@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Famille\StoreFamilleImpactRequest;
 use App\Http\Requests\Famille\UpdateFamilleImpactRequest;
 use App\Http\Resources\Famille\FamilleImpactResource;
+use App\Services\Acces\AccesPageService;
 use App\Services\Famille\FamilleImpactService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,10 @@ use Illuminate\Http\Response;
 
 class FamilleImpactController extends Controller
 {
-    public function __construct(private FamilleImpactService $familles) {}
+    public function __construct(
+        private FamilleImpactService $familles,
+        private AccesPageService $accesPages,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -32,8 +36,10 @@ class FamilleImpactController extends Controller
         return response()->json((new FamilleImpactResource($famille))->resolve(), Response::HTTP_CREATED);
     }
 
-    public function show(string $familleId): JsonResponse
+    public function show(Request $request, string $familleId): JsonResponse
     {
+        $this->accesPages->exigerPageUnite($request->user(), 'famille', $familleId, 'tableau');
+
         return response()->json((new FamilleImpactResource($this->familles->trouver($familleId)))->resolve());
     }
 
