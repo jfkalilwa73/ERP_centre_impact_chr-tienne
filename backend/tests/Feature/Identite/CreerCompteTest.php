@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Identite;
 
+use App\Models\PermissionMetier;
 use App\Models\Personne;
+use App\Models\RoleMetier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -52,16 +54,15 @@ class CreerCompteTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.email', 'bienvenu.karagi@eglise-upn.org')
-            ->assertJsonPath('data.id_personne', $idPersonne)
-            ->assertJsonPath('data.statut', 'actif')
-            ->assertJsonMissingPath('data.password')
+            ->assertJsonPath('email', 'bienvenu.karagi@eglise-upn.org')
+            ->assertJsonPath('idPersonne', $idPersonne)
+            ->assertJsonPath('statut', 'actif')
             ->assertJsonMissingPath('password');
 
-        $this->assertNotEmpty($response->json('data.id'));
+        $this->assertNotEmpty($response->json('idCompte'));
         $this->assertDatabaseHas('personne', [
             'id_personne' => $idPersonne,
-            'user_id' => $response->json('data.id'),
+            'user_id' => $response->json('idCompte'),
         ]);
     }
 
@@ -98,6 +99,7 @@ class CreerCompteTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorder($user, 'comptes.create');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
@@ -114,6 +116,27 @@ class CreerCompteTest extends TestCase
             'prenom' => 'Bienvenu',
         ])->assertCreated();
 
-        return $response->json('data.id_personne');
+        return $response->json('data.idPersonne');
+    }
+
+    private function accorder(User $user, string $code): void
+    {
+        $role = RoleMetier::query()->create([
+            'id_role' => (string) Str::uuid(),
+            'code' => 'ROLE_'.strtoupper(Str::random(6)),
+            'nom' => 'Rôle test',
+            'actif' => true,
+        ]);
+        [$module, $action] = explode('.', $code, 2);
+        $permission = PermissionMetier::query()->create([
+            'id_permission' => (string) Str::uuid(),
+            'code' => $code,
+            'module' => $module,
+            'action' => $action,
+            'description' => $code,
+            'actif' => true,
+        ]);
+        $role->permissions()->attach($permission->id_permission);
+        $user->rolesMetier()->attach($role->id_role, ['actif' => true]);
     }
 }
