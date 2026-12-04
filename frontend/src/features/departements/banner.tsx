@@ -77,7 +77,7 @@ export type PointProgression = {
 export type ProgressionBanniere = {
   id: string
   label: string
-  valeur: number
+  valeur: number | null
   detail?: string
   points?: PointProgression[]
   action?: { label: string; to: string }
@@ -132,7 +132,7 @@ export function DepartementBanner({
               <div key={item.id}>
                 <div className={cn('flex items-center justify-between gap-3', compact ? 'text-xs' : 'text-sm')}>
                   <span className="font-medium">{item.label}</span>
-                  <span>{item.valeur} %</span>
+                  <span>{item.valeur === null ? '—' : `${item.valeur} %`}</span>
                 </div>
                 <div
                   className={cn(
@@ -144,14 +144,18 @@ export function DepartementBanner({
                   aria-label={item.label}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={item.valeur}
+                  aria-valuenow={item.valeur ?? undefined}
                   aria-valuetext={
-                    manquants.length > 0
-                      ? `${item.valeur} %. Non cochés : ${manquants.map((point) => point.titre).join(', ')}`
-                      : `${item.valeur} %`
+                    item.valeur === null
+                      ? 'Progression indisponible'
+                      : manquants.length > 0
+                        ? `${item.valeur} %. Non cochés : ${manquants.map((point) => point.titre).join(', ')}`
+                        : `${item.valeur} %`
                   }
                 >
-                  {item.points && item.points.length > 0 ? (
+                  {item.valeur === null ? (
+                    <div className="h-full w-full rounded-full bg-white/25" />
+                  ) : item.points && item.points.length > 0 ? (
                     item.points.map((point) => (
                       <div
                         key={point.id}

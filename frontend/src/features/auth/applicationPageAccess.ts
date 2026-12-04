@@ -7,7 +7,7 @@ import {
 } from './unitPageAccess'
 import { usePersonneAffectations, usePersonneFamilles } from '@/features/personnes/hooks'
 import { useCurrentUser } from '@/stores/authStore'
-import { canSeeAllUnits } from './orgRoles'
+import { canSeeAllUnits, isPastoralRole } from './orgRoles'
 import { canonicalRoleCode, ROLE_CODES } from '@/lib/roleCodes'
 
 function matchesPath(pathname: string, basePath: string) {
@@ -82,6 +82,9 @@ export function useApplicationPageAccess() {
     hasConfiguredRules: unitRules.length > 0,
     canView(page: ApplicationPageId, roleAllows = true) {
       if (!roleAllows) return false
+      // L’accueil général est réservé aux rôles pastoraux, quels que soient les droits d’unité.
+      if (page === 'accueil') return isPastoralRole(user)
+      if (isPastoralRole(user)) return true
       if (page === 'departements' && needsExplicitDepartmentListGrant) {
         return !isLoading && unitRules.some((rule) => rule.includes(page))
       }
