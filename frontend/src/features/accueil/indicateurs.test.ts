@@ -11,7 +11,6 @@ import {
   croissanceEglise,
   progressionCultes,
   repartitionMembres,
-  repartitionZones,
   sommeMotifs,
 } from './indicateurs'
 
@@ -131,12 +130,4 @@ describe('indicateurs de l’accueil', () => {
     expect(serie.map((item) => item.effectif)).toEqual([1, 1, 2])
   })
 
-  it('regroupe les familles par zone', () => {
-    expect(
-      repartitionZones([{ zone: 'Nord' }, { zone: 'Nord' }, { zone: '  ' }, { zone: null }]),
-    ).toEqual([
-      { zone: 'Nord', total: 2 },
-      { zone: 'Sans zone', total: 2 },
-    ])
-  })
 })

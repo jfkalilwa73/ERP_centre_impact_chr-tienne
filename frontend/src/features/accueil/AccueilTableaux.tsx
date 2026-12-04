@@ -107,17 +107,20 @@ export function AccueilTableaux({
   departements,
   familles,
   personnes = [],
+  personnesCompletes = true,
+  programmationsFamilles = [],
 }: {
   departements: { id: string; nom: string }[]
   familles: {
     id: string
     nom: string
-    zone?: string | null
     latitude?: number | null
     longitude?: number | null
     personnes?: number
   }[]
   personnes?: MembreAccueil[]
+  personnesCompletes?: boolean
+  programmationsFamilles?: { date: string; familleId: string; familleNom: string }[]
 }) {
   useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
   useSyncExternalStore(subscribeActivitesFamille, getActivitesFamilleVersion, getActivitesFamilleVersion)
@@ -131,13 +134,12 @@ export function AccueilTableaux({
   const famillesPlacees = familles.flatMap((famille) => {
     if (famille.latitude == null || famille.longitude == null) return []
     const personnes = famille.personnes ?? 0
-    const zone = famille.zone?.trim()
     return [{
       id: famille.id,
       nom: famille.nom,
       latitude: famille.latitude,
       longitude: famille.longitude,
-      detail: [zone, `${personnes} personne${personnes > 1 ? 's' : ''}`].filter(Boolean).join(' · '),
+      detail: famille.personnes === undefined ? undefined : `${personnes} personne${personnes > 1 ? 's' : ''}`,
     }]
   })
   const noms = new Map([
@@ -164,6 +166,7 @@ export function AccueilTableaux({
       })),
     ],
     moisVisible,
+    programmationsFamilles,
   )
 
   return (
@@ -173,7 +176,7 @@ export function AccueilTableaux({
           className="lg:col-span-2"
           decalage={0}
           titre="Cartographie des familles d'impact"
-          sousTitre="Répartition géographique des foyers par zone d'influence."
+          sousTitre="Emplacements enregistrés des familles d’impact actives."
         >
           <CarteOsm marqueurs={famillesPlacees} hauteur="h-80" />
         </Panneau>
@@ -212,23 +215,27 @@ export function AccueilTableaux({
         </Panneau>
 
         <Panneau decalage={90} titre="Croissance de l'église" sousTitre="Effectif cumulé sur les douze derniers mois.">
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={croissance}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="mois" tick={{ fontSize: 12 }} tickFormatter={libelleMoisCourt} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Line type="monotone" dataKey="effectif" name="Membres" stroke="#3c0173" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          {personnesCompletes ? (
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={croissance}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="mois" tick={{ fontSize: 12 }} tickFormatter={libelleMoisCourt} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Line type="monotone" dataKey="effectif" name="Membres" stroke="#3c0173" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <DonneesIncompletes />
+          )}
         </Panneau>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Panneau decalage={0} titre="Répartition des membres" sousTitre="Hommes, femmes et enfants de moins de 18 ans.">
-          <div className="flex flex-1 flex-col items-center justify-center gap-8">
+          {personnesCompletes ? <div className="flex flex-1 flex-col items-center justify-center gap-8">
             <div className="relative h-44 w-44 shrink-0">
               {totalMembres === 0 ? (
                 <span className="absolute inset-3 rounded-full border-[18px] border-slate-200" aria-hidden="true" />
@@ -283,7 +290,7 @@ export function AccueilTableaux({
                 )
               })}
             </ul>
-          </div>
+          </div> : <DonneesIncompletes />}
         </Panneau>
 
         <Panneau
@@ -433,6 +440,14 @@ function VueNotifications() {
   )
 }
 
+function DonneesIncompletes() {
+  return (
+    <p className="flex min-h-64 items-center justify-center text-center text-sm text-slate-500">
+      Indicateur masqué : le total complet doit être fourni par le serveur.
+    </p>
+  )
+}
+
 function Panneau({
   titre,
   sousTitre,
@@ -492,7 +507,11 @@ function marqueActivite(activite: ActiviteCalendrier): MarqueCalendrier {
   return 'evenement'
 }
 
-function calendrierInterieur(activites: ActiviteCalendrier[], maintenant = new Date()) {
+function calendrierInterieur(
+  activites: ActiviteCalendrier[],
+  maintenant = new Date(),
+  programmationsFamilles: { date: string; familleId: string; familleNom: string }[] = [],
+) {
   const annee = maintenant.getFullYear()
   const mois = maintenant.getMonth()
   const premier = new Date(annee, mois, 1)
@@ -509,6 +528,14 @@ function calendrierInterieur(activites: ActiviteCalendrier[], maintenant = new D
     const marque = marqueActivite(activite)
     if (!courant.marques.includes(marque)) courant.marques.push(marque)
     courant.titres.push(`${activite.titre} · ${activite.lieu}`)
+    parJour.set(jour, courant)
+  }
+  for (const famille of programmationsFamilles) {
+    if (!famille.date.startsWith(prefixe)) continue
+    const jour = Number(famille.date.slice(8, 10))
+    const courant = parJour.get(jour) ?? { marques: [], titres: [] }
+    if (!courant.marques.includes('programme')) courant.marques.push('programme')
+    courant.titres.push(`${famille.familleNom} · famille programmée`)
     parJour.set(jour, courant)
   }
   const cases = [

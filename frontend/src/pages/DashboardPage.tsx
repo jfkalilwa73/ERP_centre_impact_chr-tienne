@@ -6,7 +6,7 @@ import { Alert } from '@/components/ui/Alert'
 import { ApparitionScroll } from '@/components/ui/ApparitionScroll'
 import { ChargementCentre } from '@/components/ui/Chargement'
 import { useAccessScope } from '@/features/auth/accessScope'
-import { canSeePilotageDge } from '@/features/auth/orgRoles'
+import { isPastoralRole } from '@/features/auth/orgRoles'
 import {
   effectifUnite,
   entreesUniteCeMois,
@@ -15,14 +15,15 @@ import {
   nombreResponsables,
   responsablesCeMois,
 } from '@/features/accueil/indicateurs'
-import { AccueilTableaux, useContributionsAccueil, useProgressionCultes } from '@/features/accueil/AccueilTableaux'
+import { AccueilTableaux, useContributionsAccueil } from '@/features/accueil/AccueilTableaux'
 import { DepartementBanner } from '@/features/departements/banner'
 import { formatMontant } from '@/features/departements/budget'
 import { useDepartements } from '@/features/departements/hooks'
 import { PilotageConsolide } from '@/features/departements/PilotageConsolide'
 import { getChecklistPreparationCulte, listFamillesDisciples } from '@/features/familles-disciples/api'
-import { getDateChecklistCulte, subscribeDateChecklistCulte } from '@/features/familles-disciples/checklistDate'
+import { getDateChecklistCulte, getProgrammationsFamilles, getProgrammationsVersion, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from '@/features/familles-disciples/checklistDate'
 import { useFamilles } from '@/features/familles/hooks'
+import { getPilotageSyncStatus, shouldSyncPilotage, subscribePilotageSyncStatus } from '@/features/pilotage/sync'
 import { usePersonnes, usePersonnesAffectations, usePersonnesFamilles } from '@/features/personnes/hooks'
 import { cn } from '@/lib/cn'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -36,30 +37,60 @@ export function DashboardPage() {
   const profil = useSessionProfil()
   const scope = useAccessScope()
   const permissions = user?.permissions?.length ? user.permissions : (profil?.permissions ?? [])
-  const voitPilotage = canSeePilotageDge(user, permissions)
-  const canDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_READ)
-  const canFamilles = useHasPermission(PERMISSIONS.FAMILLES_READ)
-  const canMembres = useHasPermission(PERMISSIONS.MEMBRES_READ)
+  const voitAccueilComplet = isPastoralRole(user)
+  const hasDepartementsRead = useHasPermission(PERMISSIONS.DEPARTEMENTS_READ)
+  const hasFamillesRead = useHasPermission(PERMISSIONS.FAMILLES_READ)
+  const hasMembresRead = useHasPermission(PERMISSIONS.MEMBRES_READ)
+  const canDepartements = voitAccueilComplet || hasDepartementsRead
+  const canFamilles = voitAccueilComplet || hasFamillesRead
+  const canMembres = voitAccueilComplet || hasMembresRead
+  const pilotageSync = useSyncExternalStore(
+    subscribePilotageSyncStatus,
+    getPilotageSyncStatus,
+    getPilotageSyncStatus,
+  )
+  const synchronisationRequise = shouldSyncPilotage()
+  const pilotageDisponible = !synchronisationRequise || pilotageSync.state === 'synced'
   const contributions = useContributionsAccueil()
   const departementsQuery = useDepartements(
     { page: 1, limit: 100 },
-    voitPilotage && (canDepartements || canFamilles),
+    voitAccueilComplet && (canDepartements || canFamilles),
   )
-  const famillesQuery = useFamilles({ page: 1, limit: 100 }, voitPilotage && canFamilles)
+  const famillesQuery = useFamilles({ page: 1, limit: 100 }, voitAccueilComplet && canFamilles)
   const famillesDisciplesQuery = useQuery({
     queryKey: ['familles-disciples'],
     queryFn: listFamillesDisciples,
-    enabled: canFamilles,
+    enabled: voitAccueilComplet && canFamilles,
     staleTime: 30_000,
   })
   const famillesDisciples = famillesDisciplesQuery.data?.data ?? []
-  const familleDiscipleCourante = famillesDisciples.find(
-    (famille) => famille.nom.trim().toLocaleLowerCase('fr-FR') === 'famille royal',
-  ) ?? famillesDisciples[0]
   const datePreparationCulte = useSyncExternalStore(
     subscribeDateChecklistCulte,
     getDateChecklistCulte,
     getDateChecklistCulte,
+  )
+  const versionProgrammations = useSyncExternalStore(
+    subscribeFamilleProgrammee,
+    getProgrammationsVersion,
+    getProgrammationsVersion,
+  )
+  const programmationsAccueil = useMemo(() => {
+    void versionProgrammations
+    return Object.entries(getProgrammationsFamilles()).flatMap(([lundi, familleId]) => {
+      const famille = famillesDisciples.find((item) => item.idFamilleDisciple === familleId)
+      if (!famille) return []
+      const dimanche = new Date(`${lundi}T12:00:00`)
+      dimanche.setDate(dimanche.getDate() + 6)
+      const date = `${dimanche.getFullYear()}-${String(dimanche.getMonth() + 1).padStart(2, '0')}-${String(dimanche.getDate()).padStart(2, '0')}`
+      return [{ date, familleId, familleNom: famille.nom }]
+    })
+  }, [famillesDisciples, versionProgrammations])
+  const lundiProgramme = new Date(`${datePreparationCulte}T12:00:00`)
+  lundiProgramme.setDate(lundiProgramme.getDate() - ((lundiProgramme.getDay() + 6) % 7))
+  const lundiProgrammeCle = `${lundiProgramme.getFullYear()}-${String(lundiProgramme.getMonth() + 1).padStart(2, '0')}-${String(lundiProgramme.getDate()).padStart(2, '0')}`
+  const familleDiscipleProgrammeeId = getProgrammationsFamilles()[lundiProgrammeCle]
+  const familleDiscipleCourante = famillesDisciples.find(
+    (famille) => famille.idFamilleDisciple === familleDiscipleProgrammeeId,
   )
   const checklistFamilleQuery = useQuery({
     queryKey: ['familles-disciples', familleDiscipleCourante?.idFamilleDisciple, 'checklist', datePreparationCulte],
@@ -67,27 +98,29 @@ export function DashboardPage() {
     enabled: canFamilles && Boolean(familleDiscipleCourante),
     staleTime: 30_000,
   })
-  const personnesQuery = usePersonnes({ page: 1, limit: 100 }, voitPilotage && canMembres)
+  const personnesQuery = usePersonnes({ page: 1, limit: 100 }, voitAccueilComplet && canMembres)
   const personnes = personnesQuery.data?.data ?? AUCUNE_PERSONNE
-  const personneIds = useMemo(() => personnes.map((personne) => personne.idPersonne), [personnes])
+  const personnesCompletes = Boolean(
+    personnesQuery.data && personnesQuery.data.pagination.total <= personnes.length,
+  )
+  const personneIds = useMemo(
+    () => (personnesCompletes ? personnes.map((personne) => personne.idPersonne) : []),
+    [personnes, personnesCompletes],
+  )
   const affectationsDepartementQueries = usePersonnesAffectations(personneIds, false)
   const affectationsFamilleQueries = usePersonnesFamilles(personneIds, false)
+  const affectationsQueries = [...affectationsDepartementQueries, ...affectationsFamilleQueries]
+  const affectationsCompletes = personnesCompletes && affectationsQueries.every((query) => query.isSuccess)
   const departements = departementsQuery.data?.data ?? []
   const familles = famillesQuery.data?.data ?? []
+  const departementsComplets = Boolean(
+    departementsQuery.data && departementsQuery.data.pagination.total <= departements.length,
+  )
+  const famillesCompletes = Boolean(
+    famillesQuery.data && famillesQuery.data.pagination.total <= familles.length,
+  )
   const departementsActifs = departements.filter((item) => item.actif)
   const famillesActives = familles.filter((item) => item.actif)
-  const cultes = useProgressionCultes(
-    departementsActifs.map((item) => ({ id: item.idDepartement, nom: item.nom })),
-  )
-  const pointsCultes = cultes.lignes.flatMap((ligne) =>
-    ligne.points.map((point) => ({
-      id: point.id,
-      titre: point.titre,
-      fait: point.fait,
-      contexte: ligne.nom,
-      vers: `/departements/${ligne.id}?onglet=activites`,
-    })),
-  )
   const checklistParDepartement = new Map(
     (checklistFamilleQuery.data?.departements ?? []).map((departement) => [departement.idDepartement, departement]),
   )
@@ -100,25 +133,25 @@ export function DashboardPage() {
         vers: '/familles-disciples',
       }))
     : []
-  const tousLesPointsCultes = familleDiscipleCourante ? pointsChecklistFamille : pointsCultes
+  const tousLesPointsCultes = familleDiscipleCourante ? pointsChecklistFamille : []
   const totalPointsCultes = tousLesPointsCultes.length
   const pointsCultesFaits = tousLesPointsCultes.filter((point) => point.fait).length
-  const progressionCultes = totalPointsCultes === 0
-    ? 0
-    : Math.round((pointsCultesFaits / totalPointsCultes) * 100)
-  const datePreparationCulteLabel = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
-    .format(new Date(`${datePreparationCulte}T00:00:00`))
   const checklistsFamillesEnChargement = canFamilles && (
     famillesDisciplesQuery.isLoading || Boolean(familleDiscipleCourante && (checklistFamilleQuery.isLoading || departementsQuery.isLoading))
   )
   const checklistsFamillesEnErreur = canFamilles && (
     famillesDisciplesQuery.isError || Boolean(familleDiscipleCourante && (checklistFamilleQuery.isError || departementsQuery.isError))
   )
+  const progressionCultes = checklistsFamillesEnChargement || checklistsFamillesEnErreur || !familleDiscipleCourante || !departementsComplets || totalPointsCultes === 0
+    ? null
+    : Math.round((pointsCultesFaits / totalPointsCultes) * 100)
+  const datePreparationCulteLabel = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
+    .format(new Date(`${datePreparationCulte}T00:00:00`))
 
   if (!user && !profil) {
     return <ChargementCentre label="Chargement de votre session…" page />
   }
-  if (scope.isScoped) {
+  if (scope.isScoped && !voitAccueilComplet) {
     if (scope.isLoading) {
       return <ChargementCentre label="Chargement de votre espace…" page />
     }
@@ -143,8 +176,30 @@ export function DashboardPage() {
     ...departementsActifs.map((item) => ({ id: item.idDepartement, nom: item.nom })),
     ...famillesActives.map((item) => ({ id: item.idFamille, nom: item.nom })),
   ]
-  const pilotageEnChargement =
-    voitPilotage && (departementsQuery.isLoading || famillesQuery.isLoading)
+  const donneesPersonnesEnChargement = canMembres && (
+    personnesQuery.isLoading || (personnesCompletes && affectationsQueries.some((query) => query.isLoading))
+  )
+  const pilotageEnChargement = voitAccueilComplet && (
+    departementsQuery.isLoading || famillesQuery.isLoading || donneesPersonnesEnChargement ||
+    (synchronisationRequise && ['idle', 'loading', 'saving'].includes(pilotageSync.state))
+  )
+  const donneesMembresDisponibles = canMembres && affectationsCompletes && !affectationsQueries.some((query) => query.isError)
+  const erreursAccueil: string[] = []
+  if (pilotageSync.state === 'error') erreursAccueil.push(pilotageSync.message ?? 'La synchronisation du tableau de bord a échoué.')
+  if (canMembres && personnesQuery.isError) erreursAccueil.push('Impossible de charger les personnes.')
+  if (canMembres && affectationsQueries.some((query) => query.isError)) erreursAccueil.push('Impossible de charger toutes les affectations des personnes.')
+  if (canDepartements && departementsQuery.isError) erreursAccueil.push('Impossible de charger les départements.')
+  if (canFamilles && famillesQuery.isError) erreursAccueil.push('Impossible de charger les familles d’impact.')
+  if (canFamilles && famillesDisciplesQuery.isError) erreursAccueil.push('Impossible de charger les familles des Disciples et leurs programmes.')
+  if (canFamilles && familleDiscipleCourante && checklistFamilleQuery.isError) erreursAccueil.push('Impossible de charger la checklist de préparation du culte.')
+
+  const avertissementsAccueil: string[] = []
+  if (personnesQuery.isSuccess && !personnesCompletes) avertissementsAccueil.push('Les indicateurs de personnes sont incomplets : la liste est limitée aux 100 premiers profils. Un endpoint d’agrégats est nécessaire pour les totaux exacts.')
+  if (departementsQuery.isSuccess && !departementsComplets) avertissementsAccueil.push('La liste des départements est limitée aux 100 premiers résultats.')
+  if (famillesQuery.isSuccess && !famillesCompletes) avertissementsAccueil.push('La liste des familles d’impact est limitée aux 100 premiers résultats.')
+  if (canFamilles && famillesDisciplesQuery.isSuccess && Object.keys(getProgrammationsFamilles()).length === 0) {
+    avertissementsAccueil.push('Le calendrier ne reçoit pas encore les programmations des Familles des Disciples.')
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -167,6 +222,10 @@ export function DashboardPage() {
                   ? 'Chargement des checklists des familles…'
                   : checklistsFamillesEnErreur
                   ? 'Checklist de la famille momentanément indisponible.'
+                  : !departementsComplets
+                  ? 'Progression indisponible : tous les départements ne sont pas chargés.'
+                  : !familleDiscipleCourante
+                  ? `Aucune famille des Disciples programmée pour le culte du ${datePreparationCulteLabel}.`
                   : totalPointsCultes === 0
                   ? 'Aucun point à cocher pour le moment.'
                   : `${pointsCultesFaits} / ${totalPointsCultes} départements prêts pour le culte du ${datePreparationCulteLabel}.`,
@@ -194,11 +253,31 @@ export function DashboardPage() {
         </ApparitionScroll>
       )}
 
-      {voitPilotage && pilotageEnChargement && (
+      {!pilotageEnChargement && erreursAccueil.length > 0 && (
+        <ApparitionScroll>
+          <Alert variant="error" title="Certaines données de l’accueil sont indisponibles">
+            <ul className="list-disc pl-5">
+              {erreursAccueil.map((erreur) => <li key={erreur}>{erreur}</li>)}
+            </ul>
+          </Alert>
+        </ApparitionScroll>
+      )}
+
+      {!pilotageEnChargement && avertissementsAccueil.length > 0 && (
+        <ApparitionScroll>
+          <Alert variant="warning" title="Aperçu partiel des données">
+            <ul className="list-disc pl-5">
+              {avertissementsAccueil.map((avertissement) => <li key={avertissement}>{avertissement}</li>)}
+            </ul>
+          </Alert>
+        </ApparitionScroll>
+      )}
+
+      {voitAccueilComplet && pilotageEnChargement && (
         <ChargementCentre label="Chargement du tableau de bord…" />
       )}
 
-      {voitPilotage && !pilotageEnChargement && (
+      {voitAccueilComplet && !pilotageEnChargement && pilotageDisponible && (
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <ApparitionScroll decalage={0}>
             <IndicateurCarte
@@ -223,8 +302,8 @@ export function DashboardPage() {
             <ApparitionScroll decalage={160}>
               <IndicateurCarte
                 label="Membres de l'église"
-                valeur={String(membresEglise)}
-                indication={indicationMois(nouvellesPersonnes)}
+                valeur={donneesMembresDisponibles ? String(membresEglise) : '—'}
+                indication={donneesMembresDisponibles ? indicationMois(nouvellesPersonnes) : 'Indicateur global indisponible'}
                 icon={Users}
               />
             </ApparitionScroll>
@@ -233,9 +312,11 @@ export function DashboardPage() {
             <ApparitionScroll decalage={240}>
               <IndicateurCarte
                 label="Responsables"
-                valeur={String(responsables)}
+                valeur={donneesMembresDisponibles ? String(responsables) : '—'}
                 indication={
-                  membresEglise === 0
+                  !donneesMembresDisponibles
+                    ? 'Indicateur global indisponible'
+                    : membresEglise === 0
                     ? indicationMois(nouveauxResponsables)
                     : `${partResponsables}% des membres`
                 }
@@ -246,23 +327,23 @@ export function DashboardPage() {
         </div>
       )}
 
-      {voitPilotage && !pilotageEnChargement && canDepartements && departements.length > 0 && (
+      {voitAccueilComplet && !pilotageEnChargement && canDepartements && departements.length > 0 && (
         <UniteSection titre="Départements">
           {departements.map((departement) => (
             <UniteCarte
               key={departement.idDepartement}
-              to={`/departements/${departement.idDepartement}`}
+              to={isPastoralRole(user) ? '/departements' : `/departements/${departement.idDepartement}`}
               nom={departement.nom}
-              personnes={effectifUnite(
+              personnes={donneesMembresDisponibles ? effectifUnite(
                 affectationsDepartement.map((item) => ({
                   idUnite: item.idDepartement,
                   idPersonne: item.idPersonne,
                   actif: item.actif,
                 })),
                 departement.idDepartement,
-              )}
+              ) : undefined}
               inactif={!departement.actif}
-              indication={indicationMois(
+              indication={donneesMembresDisponibles ? indicationMois(
                 entreesUniteCeMois(
                   affectationsDepartement.map((item) => ({
                     idUnite: item.idDepartement,
@@ -271,30 +352,30 @@ export function DashboardPage() {
                   })),
                   departement.idDepartement,
                 ),
-              )}
+              ) : 'Effectif indisponible'}
               icon={Layers}
             />
           ))}
         </UniteSection>
       )}
 
-      {voitPilotage && !pilotageEnChargement && canFamilles && familles.length > 0 && (
+      {voitAccueilComplet && !pilotageEnChargement && canFamilles && familles.length > 0 && (
         <UniteSection titre="Familles d'impact">
           {familles.map((famille) => (
             <UniteCarte
               key={famille.idFamille}
-              to={`/familles/${famille.idFamille}`}
+              to={isPastoralRole(user) ? '/familles' : `/familles/${famille.idFamille}`}
               nom={famille.nom}
-              personnes={effectifUnite(
+              personnes={donneesMembresDisponibles ? effectifUnite(
                 affectationsFamille.map((item) => ({
                   idUnite: item.idFamille,
                   idPersonne: item.idPersonne,
                   actif: item.actif,
                 })),
                 famille.idFamille,
-              )}
+              ) : undefined}
               inactif={!famille.actif}
-              indication={indicationMois(
+              indication={donneesMembresDisponibles ? indicationMois(
                 entreesUniteCeMois(
                   affectationsFamille.map((item) => ({
                     idUnite: item.idFamille,
@@ -303,30 +384,29 @@ export function DashboardPage() {
                   })),
                   famille.idFamille,
                 ),
-              )}
+              ) : 'Effectif indisponible'}
               icon={Heart}
             />
           ))}
         </UniteSection>
       )}
 
-      {voitPilotage && !pilotageEnChargement && (
+      {voitAccueilComplet && !pilotageEnChargement && pilotageDisponible && (
         <AccueilTableaux
           departements={departementsActifs.map((item) => ({ id: item.idDepartement, nom: item.nom }))}
           familles={famillesActives.map((item) => ({
             id: item.idFamille,
             nom: item.nom,
-            zone: item.zone,
             latitude: item.latitude,
             longitude: item.longitude,
-            personnes: effectifUnite(
+            personnes: donneesMembresDisponibles ? effectifUnite(
               affectationsFamille.map((affectation) => ({
                 idUnite: affectation.idFamille,
                 idPersonne: affectation.idPersonne,
                 actif: affectation.actif,
               })),
               item.idFamille,
-            ),
+            ) : undefined,
           }))}
           personnes={personnes.map((personne) => ({
             sexe: personne.sexe,
@@ -334,10 +414,12 @@ export function DashboardPage() {
             dateCreation: personne.dateCreation,
             statut: personne.statut,
           }))}
+          personnesCompletes={donneesMembresDisponibles}
+          programmationsFamilles={programmationsAccueil}
         />
       )}
 
-      {voitPilotage && !pilotageEnChargement && unites.length > 0 && (
+      {voitAccueilComplet && !pilotageEnChargement && pilotageDisponible && unites.length > 0 && (
         <ApparitionScroll>
           <PilotageConsolide unites={unites} entete={false} />
         </ApparitionScroll>
@@ -406,7 +488,7 @@ function UniteCarte({
 }: {
   to: string
   nom: string
-  personnes: number
+  personnes?: number
   inactif: boolean
   indication: string
   icon: typeof Layers
@@ -422,7 +504,7 @@ function UniteCarte({
           <Icon className="size-4" aria-hidden="true" />
         </span>
       </div>
-      <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">{personnes}</p>
+      <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">{personnes ?? '—'}</p>
       <p className="mt-3 text-sm font-medium text-emerald-600">
         {inactif ? `Inactif · ${indication}` : indication}
       </p>

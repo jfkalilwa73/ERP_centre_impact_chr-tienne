@@ -86,6 +86,39 @@ export function shouldSyncPilotage() {
   return import.meta.env.MODE !== 'test' && import.meta.env.VITE_USE_MOCKS !== 'true'
 }
 
+export type PilotageSyncStatus = {
+  state: 'idle' | 'loading' | 'saving' | 'synced' | 'error'
+  message?: string
+}
+
+let pilotageSyncStatus: PilotageSyncStatus = { state: 'idle' }
+const abonnementsPilotage: Array<() => void> = []
+
+export function getPilotageSyncStatus() {
+  return pilotageSyncStatus
+}
+
+export function subscribePilotageSyncStatus(abonne: () => void) {
+  abonnementsPilotage.push(abonne)
+  return () => {
+    const index = abonnementsPilotage.indexOf(abonne)
+    if (index >= 0) abonnementsPilotage.splice(index, 1)
+  }
+}
+
+function publierEtatPilotage(status: PilotageSyncStatus) {
+  if (pilotageSyncStatus.state === status.state && pilotageSyncStatus.message === status.message) return
+  pilotageSyncStatus = status
+  abonnementsPilotage.forEach((abonne) => abonne())
+}
+
+function messageErreurPilotage(error: unknown) {
+  if (error instanceof ApiError && error.status === 0) return error.message
+  if (error instanceof ApiError && error.status === 401) return 'Votre session a expiré. Reconnectez-vous pour actualiser le tableau de bord.'
+  if (error instanceof ApiError && error.status === 403) return 'Votre compte ne peut pas consulter ou enregistrer les données du tableau de bord.'
+  return 'Les données du tableau de bord n’ont pas pu être synchronisées avec le serveur.'
+}
+
 const MARQUEURS_DEMONSTRATION = [
   'act-louange-culte',
   'act-accueil-3',
@@ -117,6 +150,43 @@ function revision() {
 function asRecord<T>(value: unknown): Record<string, T> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   return value as Record<string, T>
+}
+
+function identityOf(item: unknown) {
+  if (item && typeof item === 'object' && !Array.isArray(item)) {
+    const record = item as Record<string, unknown>
+    for (const key of ['id', 'reference', 'code']) {
+      if (typeof record[key] === 'string' || typeof record[key] === 'number') return `${key}:${record[key]}`
+    }
+  }
+  return JSON.stringify(item)
+}
+
+function mergeValeurs(remote: unknown, local: unknown): unknown {
+  if (Array.isArray(remote) && Array.isArray(local)) {
+    const items = new Map(remote.map((item) => [identityOf(item), item]))
+    for (const item of local) {
+      const key = identityOf(item)
+      items.set(key, items.has(key) ? mergeValeurs(items.get(key), item) : item)
+    }
+    return [...items.values()]
+  }
+  if (
+    remote && local &&
+    typeof remote === 'object' && typeof local === 'object' &&
+    !Array.isArray(remote) && !Array.isArray(local)
+  ) {
+    const merged: Record<string, unknown> = { ...(remote as Record<string, unknown>) }
+    for (const [key, value] of Object.entries(local as Record<string, unknown>)) {
+      merged[key] = key in merged ? mergeValeurs(merged[key], value) : value
+    }
+    return merged
+  }
+  return local === undefined ? remote : local
+}
+
+function mergePilotage(remote: PilotageSnapshot, local: PilotageSnapshot): PilotageSnapshot {
+  return mergeValeurs(remote, local) as PilotageSnapshot
 }
 
 function viderPilotageLocal() {
@@ -207,15 +277,20 @@ let canWrite = true
 let timer: ReturnType<typeof setTimeout> | undefined
 
 export function startPilotageSync() {
-  if (!shouldSyncPilotage()) return () => {}
+  if (!shouldSyncPilotage()) {
+    publierEtatPilotage({ state: 'idle' })
+    return () => {}
+  }
 
   const id = ++activeId
   canWrite = false
+  publierEtatPilotage({ state: 'loading' })
   viderPilotageLocal()
   appliedRevision = revision()
 
   const schedule = () => {
     if (applyingRemote || !canWrite || activeId !== id) return
+    publierEtatPilotage({ state: 'saving' })
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       void flush(id)
@@ -255,44 +330,40 @@ async function pull(id: number) {
     remote = await lirePilotage()
   } catch (error) {
     if (activeId !== id) return
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return
-    canWrite = true
+    canWrite = false
+    publierEtatPilotage({ state: 'error', message: messageErreurPilotage(error) })
     return
   }
   if (activeId !== id) return
 
-  if (!remote.meta?.seeded || contientJeuDemonstration(remote)) {
-    viderPilotageLocal()
-    appliedRevision = revision()
-    if (remote.meta?.seeded) {
-      applyingRemote = true
-      try {
-        await ecrirePilotage(dumpPilotage())
-        appliedRevision = revision()
-      } catch (error) {
-        if (error instanceof ApiError && (error.status === 403 || error.status === 401)) return
-      } finally {
-        applyingRemote = false
-      }
-    }
-    canWrite = true
+  if (contientJeuDemonstration(remote)) {
+    canWrite = false
+    publierEtatPilotage({
+      state: 'error',
+      message: 'Des données de démonstration ont été détectées. La synchronisation est suspendue pour protéger les données enregistrées.',
+    })
     return
   }
 
-  if (revision() !== appliedRevision) {
-    canWrite = true
-    scheduleMissed(id)
-    return
-  }
-
+  const modificationsEnAttente = revision() !== appliedRevision
+  const snapshotLocal = modificationsEnAttente ? dumpPilotage() : undefined
+  const snapshotAAppliquer = modificationsEnAttente && snapshotLocal
+    ? mergePilotage(remote, snapshotLocal)
+    : remote
   applyingRemote = true
   try {
-    applyPilotage(remote)
+    applyPilotage(snapshotAAppliquer)
     appliedRevision = revision()
+  } catch (error) {
+    canWrite = false
+    publierEtatPilotage({ state: 'error', message: messageErreurPilotage(error) })
+    return
   } finally {
     applyingRemote = false
-    canWrite = true
   }
+  canWrite = true
+  publierEtatPilotage({ state: modificationsEnAttente ? 'saving' : 'synced' })
+  if (modificationsEnAttente) scheduleMissed(id)
 }
 
 function scheduleMissed(id: number) {
@@ -309,12 +380,16 @@ async function flush(id: number) {
   try {
     await ecrirePilotage(dumpPilotage())
   } catch (error) {
+    if (activeId !== id) return
     if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
       canWrite = false
     }
+    publierEtatPilotage({ state: 'error', message: messageErreurPilotage(error) })
     return
   }
+  if (activeId !== id) return
   if (revision() === before) appliedRevision = before
+  publierEtatPilotage({ state: 'synced' })
 }
 
 if (shouldSyncPilotage()) {

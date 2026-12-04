@@ -210,14 +210,3 @@ export function croissanceEglise(
     return { mois, effectif }
   })
 }
-
-export function repartitionZones(familles: { zone?: string | null }[]) {
-  const comptes = new Map<string, number>()
-  for (const famille of familles) {
-    const zone = famille.zone?.trim() || 'Sans zone'
-    comptes.set(zone, (comptes.get(zone) ?? 0) + 1)
-  }
-  return [...comptes.entries()]
-    .map(([zone, total]) => ({ zone, total }))
-    .sort((left, right) => right.total - left.total || left.zone.localeCompare(right.zone, 'fr'))
-}
