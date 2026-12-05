@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Services\Audit\AuditLogService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use App\Models\PermissionMetier;
+use App\Models\RoleMetier;
 use Tests\TestCase;
 
 class ConsulterAuditTest extends TestCase
@@ -43,14 +45,14 @@ class ConsulterAuditTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('data.0.action', 'SEEDER_TEST')
-            ->assertJsonPath('data.0.entite_type', 'personne')
-            ->assertJsonPath('data.0.id_entite', $idEntite)
-            ->assertJsonPath('data.0.user_id', $user->id);
+            ->assertJsonPath('data.0.entiteType', 'personne')
+            ->assertJsonPath('data.0.idEntite', $idEntite)
+            ->assertJsonPath('data.0.idCompte', (string) $user->id);
 
-        $this->assertNotEmpty($response->json('data.0.id_audit'));
+            $this->assertNotEmpty($response->json('data.0.idAudit'));
     }
 
-    private function seConnecter(): User
+    public function test_sans_audit_read_est_refuse(): void
     {
         $user = User::factory()->create();
 
@@ -59,6 +61,41 @@ class ConsulterAuditTest extends TestCase
             'password' => 'password',
         ])->assertOk();
 
+        $this->getJson('/api/v1/audit-logs')->assertForbidden();
+        $this->getJson('/api/v1/audit/logs')->assertForbidden();
+    }
+
+    private function seConnecter(): User
+    {
+        $user = User::factory()->create();
+        $this->accorder($user, 'audit.read');
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertOk();
+
         return $user;
+    }
+
+    private function accorder(User $user, string $code): void
+    {
+        $role = RoleMetier::query()->create([
+            'id_role' => (string) Str::uuid(),
+            'code' => 'ROLE_'.strtoupper(Str::random(6)),
+            'nom' => 'Rôle test',
+            'actif' => true,
+        ]);
+        [$module, $action] = explode('.', $code, 2);
+        $permission = PermissionMetier::query()->create([
+            'id_permission' => (string) Str::uuid(),
+            'code' => $code,
+            'module' => $module,
+            'action' => $action,
+            'description' => $code,
+            'actif' => true,
+        ]);
+        $role->permissions()->attach($permission->id_permission);
+        $user->rolesMetier()->attach($role->id_role, ['actif' => true]);
     }
 }

@@ -79,11 +79,9 @@ Route::prefix('v1')->group(function () {
         Route::patch('/departements/{departementId}', [DepartementController::class, 'update']);
         Route::delete('/departements/{departementId}', [DepartementController::class, 'destroy']);
         Route::post('/departements', [DepartementController::class, 'store']);
-        Route::get('/audit-logs', [AuditLogController::class, 'index']);        
-        Route::get('/audit-logs/{auditId}', [AuditLogController::class, 'show']);
-        Route::post('/personnes/{personne}/departements', [AffectationDepartementController::class, 'store']);        
-        Route::get('/audit/logs', [AuditLogController::class, 'index']);
-        Route::get('/comptes/{user}/permissions/{permissionCode}', [VerifierDroitController::class, 'show']);        
+        Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit.read');
+        Route::get('/audit-logs/{auditId}', [AuditLogController::class, 'show'])->middleware('permission:audit.read');        Route::post('/personnes/{personne}/departements', [AffectationDepartementController::class, 'store']);        
+        Route::get('/audit/logs', [AuditLogController::class, 'index'])->middleware('permission:audit.read');        Route::get('/comptes/{user}/permissions/{permissionCode}', [VerifierDroitController::class, 'show']);        
         Route::delete('/personnes/{personne}', [PersonneController::class, 'destroy']);
 
         Route::get('/familles-impact', [FamilleImpactController::class, 'index']);
