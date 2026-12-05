@@ -44,9 +44,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/personnes', [PersonneController::class, 'store']);
         Route::post('/identite/personnes', [PersonneController::class, 'store']);
         Route::post('/personnes/{personneId}/photo', [PersonnePhotoController::class, 'store']);
-        Route::get('/comptes', [CompteController::class, 'index']);
-        Route::get('/comptes/{compteId}', [CompteController::class, 'show']);
-        Route::patch('/comptes/{compteId}', [CompteController::class, 'update'])->middleware('permission:comptes.update');
+        Route::get('/comptes', [CompteController::class, 'index'])->middleware('permission:comptes.read');
+        Route::get('/comptes/{compteId}', [CompteController::class, 'show'])->middleware('permission:comptes.read');        Route::patch('/comptes/{compteId}', [CompteController::class, 'update'])->middleware('permission:comptes.update');
         Route::delete('/comptes/{compteId}', [CompteController::class, 'destroy'])->middleware('permission:comptes.delete');
         Route::post('/comptes', [CompteController::class, 'store'])->middleware('permission:comptes.create');
         Route::get('/comptes/{compteId}/roles', [AffectationRoleController::class, 'index']);
@@ -69,9 +68,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/roles/{role}/permissions', [AttribuerPermissionController::class, 'store']);
         Route::delete('/roles/{roleId}/permissions/{permissionId}', [AttribuerPermissionController::class, 'destroy']);
         Route::get('/permissions/{permissionId}/comptes', [PermissionController::class, 'comptes']);
-        Route::get('/sites', [SiteController::class, 'index']);       
-        Route::get('/sites/{siteId}', [SiteController::class, 'show']);
-        Route::patch('/sites/{siteId}', [SiteController::class, 'update'])->middleware('permission:sites.update');
+        Route::get('/sites', [SiteController::class, 'index'])->middleware('permission:sites.read');
+        Route::get('/sites/{siteId}', [SiteController::class, 'show'])->middleware('permission:sites.read');        Route::patch('/sites/{siteId}', [SiteController::class, 'update'])->middleware('permission:sites.update');
         Route::delete('/sites/{siteId}', [SiteController::class, 'destroy'])->middleware('permission:sites.delete');
         Route::post('/sites', [SiteController::class, 'store'])->middleware('permission:sites.create');
         Route::get('/departements', [DepartementController::class, 'index']);

@@ -41,6 +41,15 @@ class RestreindreComptesSitesTest extends TestCase
         $this->deleteJson("/api/v1/sites/{$site->id_site}")->assertForbidden();
     }
 
+    public function test_sans_droit_de_lecture_les_listes_sont_refusees(): void
+    {
+        $user = $this->compteAvec(['membres.read']);
+        $this->seConnecter($user);
+
+        $this->getJson('/api/v1/comptes')->assertForbidden();
+        $this->getJson('/api/v1/sites')->assertForbidden();
+    }
+
     private function compteAvec(array $codes): User
     {
         $user = User::factory()->create();
