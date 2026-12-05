@@ -70,6 +70,7 @@ class ChangerStatutMembreTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'membres.create', 'membres.read', 'membres.update');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,

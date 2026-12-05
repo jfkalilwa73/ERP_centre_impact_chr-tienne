@@ -30,36 +30,36 @@ class VerifierDroitTest extends TestCase
 
         $this->getJson("/api/v1/acces/comptes/{$user->id}/permissions/finances.read")
             ->assertOk()
-            ->assertJsonPath('data.user_id', $user->id)
-            ->assertJsonPath('data.permission_code', 'finances.read')
-            ->assertJsonPath('data.autorise', false)
-            ->assertJsonPath('data.roles_source', []);
+            ->assertJsonPath('compteId', (string) $user->id)
+            ->assertJsonPath('permissionCode', 'finances.read')
+            ->assertJsonPath('autorise', false)
+            ->assertJsonPath('rolesSource', []);
     }
 
     public function test_avec_chaine_complete_autorise_est_vrai(): void
     {
-        $user = $this->seConnecter();
-        $idRole = $this->creerRole();
-        $idPermission = $this->creerPermission();
+        $user = User::factory()->create();
+        $this->accorderDroits($user, 'comptes.read', 'finances.read');
+        $this->seConnecter($user);
 
-        $this->postJson("/api/v1/acces/roles/{$idRole}/permissions", [
-            'id_permission' => $idPermission,
-        ])->assertCreated();
-
-        $this->postJson("/api/v1/acces/comptes/{$user->id}/roles", [
-            'id_role' => $idRole,
-        ])->assertCreated();
-
-        $this->getJson("/api/v1/acces/comptes/{$user->id}/permissions/finances.read")
+        $this->getJson("/api/v1/comptes/{$user->id}/permissions/finances.read")
             ->assertOk()
-            ->assertJsonPath('data.autorise', true)
-            ->assertJsonPath('data.permission_code', 'finances.read')
-            ->assertJsonPath('data.roles_source.0', $idRole);
+            ->assertJsonPath('autorise', true)
+            ->assertJsonPath('permissionCode', 'finances.read');
+
+        $this->assertNotEmpty(
+            $this->getJson("/api/v1/acces/comptes/{$user->id}/permissions/finances.read")
+                ->assertOk()
+                ->json('rolesSource')
+        );
     }
 
-    private function seConnecter(): User
+    private function seConnecter(?User $user = null): User
     {
-        $user = User::factory()->create();
+        $user ??= User::factory()->create();
+        if ($user->rolesMetier()->doesntExist()) {
+            $this->accorderDroits($user, 'comptes.read');
+        }
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
@@ -67,26 +67,5 @@ class VerifierDroitTest extends TestCase
         ])->assertOk();
 
         return $user;
-    }
-
-    private function creerRole(): string
-    {
-        $response = $this->postJson('/api/v1/acces/roles', [
-            'code' => 'RESP_ACCUEIL',
-            'nom' => 'Responsable accueil',
-        ])->assertCreated();
-
-        return $response->json('data.id_role');
-    }
-
-    private function creerPermission(): string
-    {
-        $response = $this->postJson('/api/v1/acces/permissions', [
-            'code' => 'finances.read',
-            'module' => 'finances',
-            'action' => 'read',
-        ])->assertCreated();
-
-        return $response->json('data.id_permission');
     }
 }

@@ -11,10 +11,15 @@ class ExigerPermission
 {
     public function __construct(private VerifierDroitService $droits) {}
 
-    public function handle(Request $request, Closure $next, string $permissionCode): Response
+    public function handle(Request $request, Closure $next, string ...$permissionCodes): Response
     {
-        $this->droits->exiger($request->user(), $permissionCode);
+        $user = $request->user();
+        foreach ($permissionCodes as $permissionCode) {
+            if ($user && $this->droits->verifier($user, $permissionCode)['autorise']) {
+                return $next($request);
+            }
+        }
 
-        return $next($request);
+        abort(403, 'Permission requise : '.implode(' ou ', $permissionCodes).'.');
     }
 }

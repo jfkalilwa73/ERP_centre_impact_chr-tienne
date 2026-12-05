@@ -96,6 +96,7 @@ class SupprimerMembreTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'membres.create', 'membres.update', 'membres.delete');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
