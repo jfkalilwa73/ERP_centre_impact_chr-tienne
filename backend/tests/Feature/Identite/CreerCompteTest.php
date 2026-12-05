@@ -100,6 +100,7 @@ class CreerCompteTest extends TestCase
     {
         $user = User::factory()->create();
         $this->accorder($user, 'comptes.create');
+        $this->accorder($user, 'membres.create');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,

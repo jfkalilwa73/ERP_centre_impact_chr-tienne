@@ -34,52 +34,65 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/auth/logout', [SessionController::class, 'logout']);
         Route::get('/auth/me', [SessionController::class, 'me']);
-        Route::get('/personnes', [PersonneController::class, 'index']);
-        Route::get('/personnes/{personneId}', [PersonneController::class, 'show']);
-        Route::patch('/personnes/{personneId}', [PersonneController::class, 'update']);
+
+        Route::get('/personnes', [PersonneController::class, 'index'])->middleware('permission:membres.read');
+        Route::get('/personnes/{personneId}', [PersonneController::class, 'show'])->middleware('permission:membres.read');
+        Route::patch('/personnes/{personneId}', [PersonneController::class, 'update'])->middleware('permission:membres.update');
         Route::get('/personnes/{personneId}/departements', [AffectationDepartementController::class, 'index']);
         Route::get('/personnes/{personneId}/acces-pages', [AccesPageController::class, 'index']);
         Route::put('/personnes/{personneId}/acces-pages/{typeUnite}/{uniteId}', [AccesPageController::class, 'update'])->middleware('permission:roles.manage');
         Route::delete('/personnes/{personneId}/acces-pages/{typeUnite}/{uniteId}', [AccesPageController::class, 'destroy'])->middleware('permission:roles.manage');
-        Route::post('/personnes', [PersonneController::class, 'store']);
-        Route::post('/identite/personnes', [PersonneController::class, 'store']);
-        Route::post('/personnes/{personneId}/photo', [PersonnePhotoController::class, 'store']);
+        Route::post('/personnes', [PersonneController::class, 'store'])->middleware('permission:membres.create');
+        Route::post('/identite/personnes', [PersonneController::class, 'store'])->middleware('permission:membres.create');
+        Route::post('/personnes/{personneId}/photo', [PersonnePhotoController::class, 'store'])->middleware('permission:membres.update');
+        Route::delete('/personnes/{personne}', [PersonneController::class, 'destroy'])->middleware('permission:membres.delete');
+        Route::post('/personnes/{personne}/departements', [AffectationDepartementController::class, 'store']);
+        Route::delete('/personnes/{personneId}/departements/{departementId}', [AffectationDepartementController::class, 'destroy']);
+
         Route::get('/comptes', [CompteController::class, 'index'])->middleware('permission:comptes.read');
-        Route::get('/comptes/{compteId}', [CompteController::class, 'show'])->middleware('permission:comptes.read');        Route::patch('/comptes/{compteId}', [CompteController::class, 'update'])->middleware('permission:comptes.update');
+        Route::get('/comptes/{compteId}', [CompteController::class, 'show'])->middleware('permission:comptes.read');
+        Route::patch('/comptes/{compteId}', [CompteController::class, 'update'])->middleware('permission:comptes.update');
         Route::delete('/comptes/{compteId}', [CompteController::class, 'destroy'])->middleware('permission:comptes.delete');
         Route::post('/comptes', [CompteController::class, 'store'])->middleware('permission:comptes.create');
+        Route::post('/identite/comptes', [CompteController::class, 'store'])->middleware('permission:comptes.create');
         Route::get('/comptes/{compteId}/roles', [AffectationRoleController::class, 'index'])->middleware('permission:comptes.read');
         Route::post('/comptes/{user}/roles', [AffectationRoleController::class, 'store'])->middleware('permission:roles.manage');
-        Route::delete('/comptes/{compteId}/roles/{roleId}', [AffectationRoleController::class, 'destroy'])->middleware('permission:roles.manage');        Route::post('/identite/comptes', [CompteController::class, 'store'])->middleware('permission:comptes.create');
+        Route::post('/acces/comptes/{user}/roles', [AffectationRoleController::class, 'store'])->middleware('permission:roles.manage');
+        Route::delete('/comptes/{compteId}/roles/{roleId}', [AffectationRoleController::class, 'destroy'])->middleware('permission:roles.manage');
+        Route::get('/comptes/{user}/permissions/{permissionCode}', [VerifierDroitController::class, 'show']);
+
         Route::get('/roles', [RoleController::class, 'index'])->middleware('permission:roles.read');
         Route::get('/roles/{roleId}', [RoleController::class, 'show'])->middleware('permission:roles.read');
         Route::patch('/roles/{roleId}', [RoleController::class, 'update'])->middleware('permission:roles.manage');
         Route::delete('/roles/{roleId}', [RoleController::class, 'destroy'])->middleware('permission:roles.manage');
-        Route::get('/roles/{roleId}/permissions', [AttribuerPermissionController::class, 'index'])->middleware('permission:roles.read');
         Route::post('/roles', [RoleController::class, 'store'])->middleware('permission:roles.manage');
+        Route::get('/roles/{roleId}/permissions', [AttribuerPermissionController::class, 'index'])->middleware('permission:roles.read');
+        Route::post('/roles/{role}/permissions', [AttribuerPermissionController::class, 'store'])->middleware('permission:roles.manage');
+        Route::delete('/roles/{roleId}/permissions/{permissionId}', [AttribuerPermissionController::class, 'destroy'])->middleware('permission:roles.manage');
+
+        Route::get('/permissions', [PermissionController::class, 'index'])->middleware('permission:roles.read');
         Route::get('/permissions/{permissionId}', [PermissionController::class, 'show'])->middleware('permission:roles.read');
         Route::get('/permissions/{permissionId}/roles', [PermissionController::class, 'roles'])->middleware('permission:roles.read');
         Route::get('/permissions/{permissionId}/comptes', [PermissionController::class, 'comptes'])->middleware('permission:roles.read');
         Route::post('/permissions', [PermissionController::class, 'store'])->middleware('permission:roles.manage');
         Route::patch('/permissions/{permissionId}', [PermissionController::class, 'update'])->middleware('permission:roles.manage');
-        Route::delete('/permissions/{permissionId}', [PermissionController::class, 'destroy'])->middleware('permission:roles.manage');        
-        Route::post('/acces/comptes/{user}/roles', [AffectationRoleController::class, 'store'])->middleware('permission:roles.manage');        Route::post('/roles/{role}/permissions', [AttribuerPermissionController::class, 'store']);
-        Route::delete('/roles/{roleId}/permissions/{permissionId}', [AttribuerPermissionController::class, 'destroy']);
-        Route::get('/permissions/{permissionId}/comptes', [PermissionController::class, 'comptes']);
+        Route::delete('/permissions/{permissionId}', [PermissionController::class, 'destroy'])->middleware('permission:roles.manage');
+
         Route::get('/sites', [SiteController::class, 'index'])->middleware('permission:sites.read');
-        Route::get('/sites/{siteId}', [SiteController::class, 'show'])->middleware('permission:sites.read');        Route::patch('/sites/{siteId}', [SiteController::class, 'update'])->middleware('permission:sites.update');
+        Route::get('/sites/{siteId}', [SiteController::class, 'show'])->middleware('permission:sites.read');
+        Route::patch('/sites/{siteId}', [SiteController::class, 'update'])->middleware('permission:sites.update');
         Route::delete('/sites/{siteId}', [SiteController::class, 'destroy'])->middleware('permission:sites.delete');
         Route::post('/sites', [SiteController::class, 'store'])->middleware('permission:sites.create');
+
         Route::get('/departements', [DepartementController::class, 'index']);
         Route::get('/departements/{departementId}', [DepartementController::class, 'show']);
         Route::patch('/departements/{departementId}', [DepartementController::class, 'update']);
         Route::delete('/departements/{departementId}', [DepartementController::class, 'destroy']);
         Route::post('/departements', [DepartementController::class, 'store']);
+
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit.read');
-        Route::get('/audit-logs/{auditId}', [AuditLogController::class, 'show'])->middleware('permission:audit.read');        Route::post('/personnes/{personne}/departements', [AffectationDepartementController::class, 'store']);        
-        Route::get('/audit/logs', [AuditLogController::class, 'index'])->middleware('permission:audit.read');        
-        Route::get('/comptes/{user}/permissions/{permissionCode}', [VerifierDroitController::class, 'show']);        
-        Route::delete('/personnes/{personne}', [PersonneController::class, 'destroy']);
+        Route::get('/audit-logs/{auditId}', [AuditLogController::class, 'show'])->middleware('permission:audit.read');
+        Route::get('/audit/logs', [AuditLogController::class, 'index'])->middleware('permission:audit.read');
 
         Route::get('/familles-impact', [FamilleImpactController::class, 'index']);
         Route::post('/familles-impact', [FamilleImpactController::class, 'store']);
@@ -89,19 +102,15 @@ Route::prefix('v1')->group(function () {
         Route::get('/personnes/{personneId}/familles-impact', [AffectationFamilleController::class, 'index']);
         Route::post('/personnes/{personneId}/familles-impact', [AffectationFamilleController::class, 'store']);
         Route::delete('/personnes/{personneId}/familles-impact/{familleId}', [AffectationFamilleController::class, 'destroy']);
-        Route::delete('/personnes/{personneId}/departements/{departementId}', [AffectationDepartementController::class, 'destroy']);
 
-        
         Route::get('/pilotage', [PilotageController::class, 'show']);
         Route::put('/pilotage', [PilotageController::class, 'update']);
 
         Route::get('/membres', [MembreController::class, 'index']);
-
         Route::get('/membres/{membreId}', [MembreController::class, 'show']);
         Route::put('/membres/{membreId}', [MembreController::class, 'update']);
         Route::delete('/membres/{membreId}', [MembreController::class, 'destroy']);
         Route::post('/membres/{membreId}/merge', [MembreController::class, 'merge']);
-
         Route::get('/personnes/{personneId}/membre', [MembreController::class, 'showPourPersonne']);
         Route::post('/personnes/{personneId}/membre', [MembreController::class, 'store']);
         Route::patch('/membres/{membreId}', [MembreController::class, 'updateStatut']);
@@ -125,6 +134,5 @@ Route::prefix('v1')->group(function () {
         Route::patch('/familles-disciples/{familleDiscipleId}/membres/{compositionId}', [FamilleDiscipleController::class, 'updateMembre']);
         Route::delete('/familles-disciples/{familleDiscipleId}/membres/{compositionId}', [FamilleDiscipleController::class, 'destroyMembre']);
         Route::get('/personnes/{personneId}/famille-disciple', [FamilleDiscipleController::class, 'showPourPersonne']);
-
     });
 });
