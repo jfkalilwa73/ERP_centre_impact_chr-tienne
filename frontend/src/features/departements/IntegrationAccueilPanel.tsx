@@ -13,10 +13,9 @@ import {
   versionNouveauxIntegres,
 } from '@/features/familles-disciples/integrationNouveaux'
 import {
+  configurationIntegrationAocDisponible,
   getDepartementIntegrationId,
   getDepartementGestionPersonnes,
-  setDepartementGestionPersonnes,
-  setDepartementIntegrationId,
   subscribeDepartementIntegration,
 } from './integrationDepartment'
 
@@ -113,13 +112,16 @@ export function IntegrationAccueilPanel({
           <h2 className="font-semibold text-slate-950">Rôles dans le parcours des nouveaux</h2>
           <p className="mt-1 text-sm text-slate-600">Attribuez ces fonctions à vos départements, quel que soit leur nom personnalisé.</p>
         </div>
+        {!configurationIntegrationAocDisponible && <Alert variant="warning" title="Configuration non disponible">
+          L’API AOC pour enregistrer ces rôles de département n’est pas encore disponible. Aucun réglage n’est sauvegardé dans ce navigateur.
+        </Alert>}
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-6">
           <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
-            <input type="checkbox" checked={estDepartementIntegration} onChange={(event) => setDepartementIntegrationId(event.target.checked ? departementId : null)} className="size-4 rounded border-slate-300 text-brand-700" />
+            <input type="checkbox" checked={estDepartementIntegration} disabled={!configurationIntegrationAocDisponible} className="size-4 rounded border-slate-300 text-brand-700" />
             Chargé de l’accueil et de l’Intégration
           </label>
           <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
-            <input type="checkbox" checked={estDepartementGestionPersonnes} onChange={(event) => setDepartementGestionPersonnes(event.target.checked ? { id: departementId, nom: departementNom } : null)} className="size-4 rounded border-slate-300 text-brand-700" />
+            <input type="checkbox" checked={estDepartementGestionPersonnes} disabled={!configurationIntegrationAocDisponible} className="size-4 rounded border-slate-300 text-brand-700" />
             Chargé de créer les fiches Personnes
           </label>
         </div>
