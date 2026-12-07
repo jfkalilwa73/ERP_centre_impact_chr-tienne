@@ -41,7 +41,7 @@ function formatDate(value: string) {
 }
 
 function personneName(personne: Personne) {
-  return `${personne.prenom} ${personne.nom}`
+  return [personne.prenom, personne.postnom, personne.nom].filter(Boolean).join(' ')
 }
 
 export function FamillesPage() {

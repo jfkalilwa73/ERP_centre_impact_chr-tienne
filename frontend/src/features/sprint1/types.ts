@@ -94,6 +94,5 @@ export const LIEN_VERS_RELATION: Record<string, TypeRelation> = {
   Conjoint: 'conjoint',
   Enfant: 'enfant',
   Parent: 'parent',
-  Frère: 'frere_soeur',
-  Sœur: 'frere_soeur',
+  'Frère ou sœur': 'frere_soeur',
 }

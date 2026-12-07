@@ -98,6 +98,6 @@ export function valuesFromFamille(famille: FamilleImpact): FamilleFormValues {
   }
 }
 
-export function familleLabel(famille: Pick<FamilleImpact, 'nom' | 'zone'>) {
-  return famille.zone ? `${famille.nom} (${famille.zone})` : famille.nom
+export function familleLabel(famille: Pick<FamilleImpact, 'nom'>) {
+  return famille.nom
 }

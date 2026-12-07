@@ -24,7 +24,6 @@ function toFamille(record: FamilleImpact): FamilleImpact {
     idFamille: record.idFamille,
     code: record.code,
     nom: record.nom,
-    zone: record.zone,
     latitude: record.latitude ?? null,
     longitude: record.longitude ?? null,
     description: record.description,
@@ -63,7 +62,7 @@ export const familleHandlers = [
 
     const filtered = mockDb.familles.filter((famille) => {
       if (!q) return true
-      return [famille.code, famille.nom, famille.zone, famille.description]
+      return [famille.code, famille.nom, famille.description]
         .filter(Boolean)
         .some((value) => value!.toLowerCase().includes(q))
     })
@@ -99,7 +98,6 @@ export const familleHandlers = [
       idFamille: crypto.randomUUID(),
       code,
       nom,
-      zone: payload.zone?.trim() || undefined,
       latitude: payload.latitude ?? null,
       longitude: payload.longitude ?? null,
       description: payload.description?.trim() || undefined,
@@ -160,7 +158,6 @@ export const familleHandlers = [
     Object.assign(famille, {
       ...(payload.code !== undefined ? { code: payload.code.trim() } : {}),
       ...(payload.nom !== undefined ? { nom: payload.nom.trim() } : {}),
-      ...(payload.zone !== undefined ? { zone: payload.zone.trim() || undefined } : {}),
       ...(payload.latitude !== undefined ? { latitude: payload.latitude } : {}),
       ...(payload.longitude !== undefined ? { longitude: payload.longitude } : {}),
       ...(payload.description !== undefined

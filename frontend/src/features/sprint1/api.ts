@@ -105,6 +105,8 @@ export async function enregistrerLien(personne: Personne, autreId: string, lien:
   const typeRelation = LIEN_VERS_RELATION[lien]
   if (!typeRelation || existante?.typeRelation === typeRelation) return
 
+  if (existante) await retirerRelation(regroupement.idFamille, existante.idRelation)
+
   await ajouterRelation(regroupement.idFamille, {
     idPersonne1: personne.idPersonne,
     idPersonne2: autreId,

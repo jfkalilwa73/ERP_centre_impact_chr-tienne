@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'rea
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertTriangle, ArrowLeft, Camera, FileDown, Heart, Pencil, Plus, StickyNote, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Camera, FileDown, Heart, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
 import { ChargementCentre } from '@/components/ui/Chargement'
 import { Button } from '@/components/ui/Button'
@@ -22,24 +22,7 @@ import type { AffectationDepartement, Personne } from '@/types'
 import { PersonneFormDialog } from './PersonneFormDialog'
 import { initials, personneDisplayName } from './duplicates'
 import { activeFamilleId, familleLabel } from './familles'
-import {
-  FORMATIONS,
-  STATUT_CIVIL_LABELS,
-  TYPES_LIEN,
-  addFicheEvenement,
-  addNotePastorale,
-  complementFromEdit,
-  criteresFiche,
-  deleteNotePastorale,
-  emptyFicheComplement,
-  getFicheComplement,
-  listFicheEvenements,
-  memberCode,
-  removeLienFamilial,
-  saveFicheComplement,
-  upsertLienFamilial,
-  type FicheEvenement,
-} from './fiche'
+import { criteresFiche, emptyFicheComplement, memberCode, type FicheComplement, type FicheEvenement } from './fiche'
 import {
   useAssignDepartement,
   useAssignFamille,
@@ -57,7 +40,7 @@ import { ROLES_DEPARTEMENT, roleDepartement } from '@/features/departements/role
 import { MembrePanel } from '@/features/sprint1/MembrePanel'
 import { FamilleDisciplePersonneCard } from '@/features/familles-disciples/FamilleDiscipleOperations'
 import { useEnregistrerLien, useMembre, useRegroupement } from '@/features/sprint1/hooks'
-import { TYPE_RELATION_LABELS } from '@/features/sprint1/types'
+import { TYPE_RELATION_LABELS, type TypeRelation } from '@/features/sprint1/types'
 import { formatDate, formatDateLong, STATUT_LABELS, statutBadgeClass } from './labels'
 import { PersonneAvatar } from './PersonneAvatar'
 import { validateProfilePhoto } from './photos'
@@ -78,12 +61,17 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id']
 
-const LIEN_INVERSE: Record<string, string> = {
-  Conjoint: 'Conjoint',
-  Frère: 'Frère',
-  Sœur: 'Sœur',
-  Parent: 'Enfant',
-  Enfant: 'Parent',
+const TYPES_LIEN = ['Conjoint', 'Enfant', 'Parent', 'Frère ou sœur'] as const
+
+function inverseRelation(type: TypeRelation): TypeRelation {
+  if (type === 'parent') return 'enfant'
+  if (type === 'enfant') return 'parent'
+  return type
+}
+
+function labelLien(type: TypeRelation) {
+  if (type === 'frere_soeur') return 'Frère ou sœur'
+  return TYPE_RELATION_LABELS[type]
 }
 
 function Card({
@@ -205,7 +193,7 @@ function FicheImpression({
   email?: string
   sexeLabel: string
   famille?: string
-  complement: ReturnType<typeof getFicheComplement>
+  complement: FicheComplement
   personnes: Personne[]
   affectationsActives: AffectationDepartement[]
   nomDepartement: (id: string) => string
@@ -247,25 +235,12 @@ function FicheImpression({
         <h2 className="mb-3 text-sm font-semibold text-slate-900">Détails Civils & Ecclésiastiques</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
-            label="Statut Civil"
-            value={complement.statutCivil ? STATUT_CIVIL_LABELS[complement.statutCivil] : '—'}
-          />
-          <Field
             label="Date de Naissance"
             value={personne.dateNaissance ? formatDateLong(personne.dateNaissance) : '—'}
           />
           <Field label="Date d'Intégration" value={formatDateLong(personne.dateCreation)} />
-          <Field label="Compétences / Professions" value={complement.competences || '—'} />
           <Field label="Sexe" value={sexeLabel} />
           <Field label="Famille d'impact" value={famille ?? '—'} />
-          <Field label="Certificat de baptême" value={complement.certificatBaptemeNom || '—'} />
-          {FORMATIONS.map((formation) => (
-            <Field
-              key={formation.id}
-              label={formation.label}
-              value={complement.formations[formation.id] ? 'Obtenue' : '—'}
-            />
-          ))}
         </div>
       </section>
 
@@ -312,12 +287,10 @@ export function PersonneDetailPage() {
   const [tab, setTab] = useState<TabId>('general')
   const [assignOpen, setAssignOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  const [editError, setEditError] = useState<string>()
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [noteOpen, setNoteOpen] = useState(false)
-  const [noteDraft, setNoteDraft] = useState('')
   const [lienSearch, setLienSearch] = useState('')
   const [lienErreur, setLienErreur] = useState<string | null>(null)
-  const [historyTick, setHistoryTick] = useState(0)
 
   const canUpdate = useHasPermission(PERMISSIONS.MEMBRES_UPDATE)
   const canManageRoles = useHasPermission(PERMISSIONS.ROLES_MANAGE)
@@ -333,7 +306,7 @@ export function PersonneDetailPage() {
   const membreQuery = useMembre(personneId)
   const regroupementQuery = useRegroupement(personneId)
   const enregistrerLien = useEnregistrerLien(personneId ?? '')
-  const catalogQuery = usePersonnes({ page: 1, limit: 100 })
+  const catalogQuery = usePersonnes({ page: 1, limit: 100, q: lienSearch.trim() || undefined })
   const affectationsQuery = usePersonneAffectations(personneId)
   const famillesAffectationsQuery = usePersonneFamilles(personneId)
   const departementsQuery = useDepartements({ page: 1, limit: 100 }, canReadDepartements)
@@ -381,12 +354,26 @@ export function PersonneDetailPage() {
   }, [canReadComptes, comptesQuery.data?.data, personne])
 
   const displayedPhoto = personne?.photoUrl
-  const complement = useMemo(
-    () => (personneId ? getFicheComplement(personneId) : emptyFicheComplement),
-    [personneId, historyTick],
-  )
-  const liens = complement.liens
-  const qualite = personne ? criteresFiche({ personne, complement, idFamille: currentFamilleId }) : null
+  const liens = useMemo(() => {
+    if (!personne) return []
+    return (regroupementQuery.data?.relations ?? [])
+      .filter((relation) => relation.actif)
+      .flatMap((relation) => {
+        const isFirst = relation.idPersonne1 === personne.idPersonne
+        const isSecond = relation.idPersonne2 === personne.idPersonne
+        if (!isFirst && !isSecond) return []
+        const relationType = isFirst ? relation.typeRelation : inverseRelation(relation.typeRelation)
+        const label = labelLien(relationType)
+        if (!TYPES_LIEN.includes(label as (typeof TYPES_LIEN)[number])) return []
+        return [{
+          idPersonne: isFirst ? relation.idPersonne2 : relation.idPersonne1,
+          lien: label,
+          dateAjout: relation.dateDebut ?? '',
+        }]
+      })
+  }, [personne, regroupementQuery.data?.relations])
+  const complement = useMemo(() => ({ ...emptyFicheComplement, liens }), [liens])
+  const qualite = personne ? criteresFiche({ personne, idFamille: currentFamilleId }) : null
 
   const historique = useMemo(() => {
     if (!personne) return []
@@ -403,7 +390,7 @@ export function PersonneDetailPage() {
           id: `lien-${lien.idPersonne}`,
           date: lien.dateAjout,
           categorie: 'lien' as const,
-          libelle: `Lien familial ajouté : ${proche ? `${proche.prenom} ${proche.nom}` : 'personne liée'} (${lien.lien})`,
+          libelle: `Lien familial enregistré : ${proche ? personneDisplayName(proche) : 'personne liée'} (${lien.lien})`,
         }
       }),
       ...affectations.flatMap((affectation) => {
@@ -424,11 +411,9 @@ export function PersonneDetailPage() {
         }
         return [added, removed]
       }),
-      ...listFicheEvenements(personne.idPersonne),
     ]
     return events.sort((left, right) => right.date.localeCompare(left.date))
-    // historyTick force le recalcul après un événement local.
-  }, [personne, liens, affectations, personnes, historyTick, nomDepartement])
+  }, [personne, liens, affectations, personnes, nomDepartement])
 
   const onAssign = handleSubmit((values) => {
     assignMutation.mutate(
@@ -445,76 +430,50 @@ export function PersonneDetailPage() {
     )
   })
 
-  const persistFicheLocale = (values: PersonneEditFormValues) => {
+  const onEdit = async (values: PersonneEditFormValues) => {
     if (!personne) return
-    saveFicheComplement(personne.idPersonne, complementFromEdit(values, complement))
-    addFicheEvenement(personne.idPersonne, {
-      categorie: 'modification',
-      libelle: 'Modification des informations générales',
-    })
-    setHistoryTick((current) => current + 1)
-    setEditOpen(false)
-  }
-
-  const syncFamille = (nextId: string | undefined) => {
-    const assignNext = () => {
-      if (nextId && nextId !== currentFamilleId) {
-        assignFamilleMutation.mutate({ idFamille: nextId, fonction: 'Membre' })
+    setEditError(undefined)
+    try {
+      await updateMutation.mutateAsync({
+        personneId: personne.idPersonne,
+        payload: toPersonneUpdate(values),
+      })
+      const nextFamilyId = values.idFamille || undefined
+      if (currentFamilleId !== nextFamilyId) {
+        if (currentFamilleId) await unassignFamilleMutation.mutateAsync(currentFamilleId)
+        if (nextFamilyId) {
+          await assignFamilleMutation.mutateAsync({ idFamille: nextFamilyId, fonction: 'Membre' })
+        }
       }
+      setEditOpen(false)
+      showSuccessFeedback('La fiche de la personne a bien été mise à jour.')
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'Impossible d’enregistrer les modifications.')
     }
-    if (currentFamilleId && currentFamilleId !== nextId) {
-      unassignFamilleMutation.mutate(currentFamilleId, { onSettled: assignNext })
-      return
-    }
-    assignNext()
-  }
-
-  const onEdit = (values: PersonneEditFormValues) => {
-    if (!personne) return
-    updateMutation.mutate(
-      { personneId: personne.idPersonne, payload: toPersonneUpdate(values) },
-      {
-        onSuccess: () => {
-          persistFicheLocale(values)
-          syncFamille(values.idFamille || undefined)
-        },
-      },
-    )
   }
 
   const onPhotoImported = async (file: File) => {
     if (!personne) return
     await uploadPhotoMutation.mutateAsync(file)
-    addFicheEvenement(personne.idPersonne, {
-      categorie: 'modification',
-      libelle: 'Photo de profil mise à jour',
-    })
-    setHistoryTick((current) => current + 1)
     showSuccessFeedback('La photo de profil a bien été mise à jour.')
   }
 
-  const onChangeLien = (idProche: string, typeLien: string) => {
+  const onChangeLien = async (idProche: string, typeLien: string) => {
     if (!personne) return
-    if (!typeLien) {
-      removeLienFamilial(personne.idPersonne, idProche)
-      removeLienFamilial(idProche, personne.idPersonne)
-      setHistoryTick((current) => current + 1)
-      void enregistrerLien
-        .mutateAsync({ personne, autreId: idProche, lien: '' })
-        .then(() => setLienErreur(null))
-        .catch((error: Error) => setLienErreur(error.message))
-      return
+    try {
+      await enregistrerLien.mutateAsync({ personne, autreId: idProche, lien: typeLien })
+      setLienErreur(null)
+    } catch (error) {
+      setLienErreur(error instanceof Error ? error.message : 'Impossible d’enregistrer ce lien.')
     }
-    upsertLienFamilial(personne.idPersonne, { idPersonne: idProche, lien: typeLien })
-    const inverse = LIEN_INVERSE[typeLien]
-    if (inverse) {
-      upsertLienFamilial(idProche, { idPersonne: personne.idPersonne, lien: inverse })
-    }
-    setHistoryTick((current) => current + 1)
-    void enregistrerLien
-      .mutateAsync({ personne, autreId: idProche, lien: typeLien })
-      .then(() => setLienErreur(null))
-      .catch((error: Error) => setLienErreur(error.message))
+  }
+
+  const openEdit = () => {
+    setEditError(undefined)
+    updateMutation.reset()
+    assignFamilleMutation.reset()
+    unassignFamilleMutation.reset()
+    setEditOpen(true)
   }
 
   if (personneQuery.isLoading) {
@@ -537,11 +496,7 @@ export function PersonneDetailPage() {
   const statut = personne.statut ?? 'actif'
   const sexeLabel = personne.sexe === 'M' ? 'Homme' : personne.sexe === 'F' ? 'Femme' : '—'
   const prochesCatalog = personnes.filter((item) => item.idPersonne !== personne.idPersonne)
-  const prochesFiltres = prochesCatalog.filter((item) => {
-    const needle = lienSearch.trim().toLowerCase()
-    if (!needle) return true
-    return `${item.prenom} ${item.nom}`.toLowerCase().includes(needle)
-  })
+  const prochesFiltres = prochesCatalog
 
   return (
     <div className="flex flex-col gap-4">
@@ -576,7 +531,7 @@ export function PersonneDetailPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               {canUpdate && (
-                <Button variant="secondary" onClick={() => setEditOpen(true)}>
+                  <Button variant="secondary" onClick={openEdit}>
                   <Pencil className="size-4" aria-hidden="true" />
                   Modifier
                 </Button>
@@ -656,28 +611,15 @@ export function PersonneDetailPage() {
                 </div>
               </Card>
 
-              <Card title="Détails Civils & Ecclésiastiques">
+              <Card title="Informations de la personne">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field
-                    label="Statut Civil"
-                    value={complement.statutCivil ? STATUT_CIVIL_LABELS[complement.statutCivil] : '—'}
-                  />
                   <Field
                     label="Date de Naissance"
                     value={personne.dateNaissance ? formatDateLong(personne.dateNaissance) : '—'}
                   />
                   <Field label="Date d'Intégration" value={formatDateLong(personne.dateCreation)} />
-                  <Field label="Compétences / Professions" value={complement.competences || '—'} />
                   <Field label="Sexe" value={sexeLabel} />
                   <Field label="Famille d'impact" value={famille ? familleLabel(famille) : '—'} />
-                  <Field label="Certificat de baptême" value={complement.certificatBaptemeNom || '—'} />
-                  {FORMATIONS.map((formation) => (
-                    <Field
-                      key={formation.id}
-                      label={formation.label}
-                      value={complement.formations[formation.id] ? 'Obtenue' : '—'}
-                    />
-                  ))}
                 </div>
               </Card>
 
@@ -694,7 +636,7 @@ export function PersonneDetailPage() {
                             <Heart className="size-4 text-slate-400" aria-hidden="true" />
                             <div>
                               <p className="text-sm font-medium text-slate-900">
-                                {proche ? `${proche.prenom} ${proche.nom}` : 'Personne liée'}
+                                {proche ? personneDisplayName(proche) : 'Personne liée'}
                               </p>
                               <p className="text-xs text-slate-500">{lien.lien}</p>
                             </div>
@@ -746,48 +688,24 @@ export function PersonneDetailPage() {
                   </div>
                 )}
                 {canUpdate && (
-                  <Button variant="secondary" className="mt-4 w-full" onClick={() => setEditOpen(true)}>
-                    Compléter la fiche
+                  <Button
+                    variant="secondary"
+                    className="mt-4 w-full"
+                    onClick={openEdit}
+                  >
+                    Modifier les informations
                   </Button>
                 )}
               </Card>
 
               <Card
                 title="Notes Pastorales"
-                icon={<StickyNote className="size-4 text-slate-400" aria-hidden="true" />}
+                icon={<AlertTriangle className="size-4 text-amber-500" aria-hidden="true" />}
               >
-                {complement.notes.length === 0 ? (
-                  <p className="text-sm text-slate-500">Aucune note pastorale.</p>
-                ) : (
-                  <ul className="flex flex-col gap-3">
-                    {complement.notes.map((note) => (
-                      <li key={note.id} className="flex items-start justify-between gap-3">
-                        <p className="text-sm text-slate-600 italic">“{note.texte}”</p>
-                        {canUpdate && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                            aria-label="Supprimer la note"
-                            onClick={() => {
-                              deleteNotePastorale(personne.idPersonne, note.id)
-                              setHistoryTick((current) => current + 1)
-                              showSuccessFeedback('La note pastorale a bien été supprimée.')
-                            }}
-                          >
-                            <Trash2 className="size-4" aria-hidden="true" />
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {canUpdate && (
-                  <Button variant="secondary" className="mt-4 w-full" onClick={() => setNoteOpen(true)}>
-                    <Plus className="size-4" aria-hidden="true" />
-                    Ajouter une note
-                  </Button>
-                )}
+                <p className="text-sm text-slate-600">
+                  L’API ne fournit pas encore de stockage sécurisé pour les notes pastorales. Elles ne sont donc pas
+                  saisissables ici afin d’éviter de perdre ou d’exposer des informations sensibles.
+                </p>
               </Card>
             </div>
           </div>
@@ -800,16 +718,27 @@ export function PersonneDetailPage() {
                 {lienErreur}
               </Alert>
             )}
+            {regroupementQuery.isError && (
+              <Alert variant="error" title="Impossible de charger les liens familiaux">
+                {regroupementQuery.error.message}
+              </Alert>
+            )}
+            {regroupementQuery.isLoading && <ChargementCentre label="Chargement des liens familiaux…" />}
             {regroupementQuery.data && (
               <Card title={regroupementQuery.data.nomFamille}>
-                {regroupementQuery.data.relations.length === 0 ? (
+                {regroupementQuery.data.relations.filter((relation) => relation.actif).length === 0 ? (
                   <p className="text-sm text-slate-500">Aucune relation enregistrée.</p>
                 ) : (
                   <ul className="flex flex-col gap-2">
-                    {regroupementQuery.data.relations.map((relation) => (
+                    {regroupementQuery.data.relations.filter((relation) => relation.actif).map((relation) => (
                       <li key={relation.idRelation} className="text-sm text-slate-700">
-                        {relation.prenom1} {relation.nom1} · {TYPE_RELATION_LABELS[relation.typeRelation]} ·{' '}
-                        {relation.prenom2} {relation.nom2}
+                        {personnes.find((item) => item.idPersonne === relation.idPersonne1)
+                          ? personneDisplayName(personnes.find((item) => item.idPersonne === relation.idPersonne1)!)
+                          : [relation.prenom1, relation.nom1].filter(Boolean).join(' ')}
+                        {' · '}{TYPE_RELATION_LABELS[relation.typeRelation]}{' · '}
+                        {personnes.find((item) => item.idPersonne === relation.idPersonne2)
+                          ? personneDisplayName(personnes.find((item) => item.idPersonne === relation.idPersonne2)!)
+                          : [relation.prenom2, relation.nom2].filter(Boolean).join(' ')}
                       </li>
                     ))}
                   </ul>
@@ -846,7 +775,7 @@ export function PersonneDetailPage() {
                               to={`/personnes/${proche.idPersonne}`}
                               className="font-medium text-slate-900 hover:text-brand-700"
                             >
-                              {proche.prenom} {proche.nom}
+                              {personneDisplayName(proche)}
                             </Link>
                           </td>
                           <td className="px-4 py-3">
@@ -855,9 +784,10 @@ export function PersonneDetailPage() {
                           <td className="px-4 py-3">
                             {canUpdate ? (
                               <Select
-                                aria-label={`Lien familial avec ${proche.prenom} ${proche.nom}`}
+                                aria-label={`Lien familial avec ${personneDisplayName(proche)}`}
                                 value={lienActuel?.lien ?? ''}
                                 onChange={(event) => onChangeLien(proche.idPersonne, event.target.value)}
+                                disabled={enregistrerLien.isPending}
                               >
                                 <option value="">Aucun</option>
                                 {TYPES_LIEN.map((type) => (
@@ -1034,15 +964,14 @@ export function PersonneDetailPage() {
       <PersonneFormDialog
         open={editOpen}
         personne={personne}
-        personnes={personnes}
         familles={
           famille && !famillesImpact.some((item) => item.idFamille === famille.idFamille)
             ? [...famillesImpact, famille]
             : famillesImpact
         }
         currentFamilleId={currentFamilleId}
-        errorMessage={updateMutation.error?.message}
-        isSubmitting={updateMutation.isPending}
+        errorMessage={editError ?? updateMutation.error?.message}
+        isSubmitting={updateMutation.isPending || assignFamilleMutation.isPending || unassignFamilleMutation.isPending}
         onOpenChange={setEditOpen}
         onSubmit={onEdit}
       />
@@ -1105,42 +1034,6 @@ export function PersonneDetailPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={noteOpen} onOpenChange={setNoteOpen}>
-        <DialogContent
-          title="Ajouter une note pastorale"
-          description="Visible uniquement sur cette fiche, en attendant l'API des notes."
-        >
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              const texte = noteDraft.trim()
-              if (!texte) return
-              addNotePastorale(personne.idPersonne, texte)
-              setHistoryTick((current) => current + 1)
-              setNoteDraft('')
-              setNoteOpen(false)
-              showSuccessFeedback('La note pastorale a bien été enregistrée.')
-            }}
-          >
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="font-medium text-slate-700">Note</span>
-              <textarea
-                value={noteDraft}
-                onChange={(event) => setNoteDraft(event.target.value)}
-                rows={4}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </label>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setNoteOpen(false)}>
-                Annuler
-              </Button>
-              <Button type="submit">Enregistrer la note</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

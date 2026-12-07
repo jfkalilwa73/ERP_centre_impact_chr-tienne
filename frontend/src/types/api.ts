@@ -927,8 +927,6 @@ export interface components {
             code: string;
             /** @example Bâtisseurs */
             nom: string;
-            /** @example Nord */
-            zone?: string;
             /** Format: double */
             latitude?: number | null;
             /** Format: double */
@@ -949,7 +947,6 @@ export interface components {
         FamilleImpactUpdate: {
             code?: string;
             nom?: string;
-            zone?: string;
             /** Format: double */
             latitude?: number | null;
             /** Format: double */

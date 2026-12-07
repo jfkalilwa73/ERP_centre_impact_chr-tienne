@@ -19,7 +19,7 @@ export type NavItem = {
   to: string
   label: string
   icon: LucideIcon
-  permission?: PermissionCode
+  permission?: PermissionCode | PermissionCode[]
   /** Match exact du chemin, pour ne pas activer le parent d'une fiche. */
   end?: boolean
   /** Module prévu au contrat, écran pas encore livré. */
@@ -42,12 +42,7 @@ export function isNavGroup(entry: NavEntry): entry is NavGroup {
 export const navigation: NavEntry[] = [
   { to: '/', label: 'Accueil', icon: LayoutDashboard },
   { to: '/personnes', label: 'Personnes', icon: Users, permission: PERMISSIONS.MEMBRES_READ },
-  {
-    id: 'familles-disciples',
-    label: 'Familles des Disciples',
-    icon: UsersRound,
-    children: [],
-  },
+  { to: '/familles-disciples', label: 'Familles des Disciples', icon: UsersRound, permission: PERMISSIONS.FAMILLES_READ },
   {
     id: 'departements',
     label: 'Départements',
@@ -83,14 +78,24 @@ export const navigation: NavEntry[] = [
     children: [
       { to: '/comptes', label: 'Comptes', icon: KeyRound, permission: PERMISSIONS.COMPTES_READ },
       { to: '/sites', label: 'Sites', icon: MapPin, permission: PERMISSIONS.SITES_READ },
-      { to: '/roles', label: 'Rôles', icon: Shield, permission: PERMISSIONS.ROLES_MANAGE },
+      {
+        to: '/roles',
+        label: 'Rôles',
+        icon: Shield,
+        permission: [PERMISSIONS.ROLES_READ, PERMISSIONS.ROLES_MANAGE],
+      },
       {
         to: '/permissions',
         label: 'Permissions',
         icon: ShieldCheck,
-        permission: PERMISSIONS.ROLES_MANAGE,
+        permission: [PERMISSIONS.ROLES_READ, PERMISSIONS.ROLES_MANAGE],
       },
-      { to: '/audit', label: 'Audit', icon: ScrollText, permission: PERMISSIONS.ROLES_MANAGE },
+      {
+        to: '/audit',
+        label: 'Audit',
+        icon: ScrollText,
+        permission: [PERMISSIONS.AUDIT_READ, PERMISSIONS.ROLES_MANAGE],
+      },
     ],
   },
 ]
