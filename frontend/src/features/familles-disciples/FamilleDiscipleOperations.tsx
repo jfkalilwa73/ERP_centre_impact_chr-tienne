@@ -1216,7 +1216,7 @@ export function FamilleDisciplePersonneCard({ personneId }: { personneId: string
             {query.data.modeSimulation && <p className="mt-1 text-xs font-medium text-sky-700">Donnée de démonstration · non enregistrée</p>}
           </div>
           {!pastoralRole && (
-            <Link className="text-sm font-semibold text-brand-700 hover:underline" to={/familles-disciples/}>Ouvrir la famille</Link>
+            <Link className="text-sm font-semibold text-brand-700 hover:underline" to={`/familles-disciples/${query.data.idFamilleDisciple}`}>Ouvrir la famille</Link>
           )}
         </div>
       )}

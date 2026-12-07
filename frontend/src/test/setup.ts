@@ -10,7 +10,6 @@ import { resetRapports } from '@/features/departements/rapports'
 import { resetCirculations } from '@/features/notifications/circulation'
 import { resetDemandes } from '@/features/notifications/store'
 import { resetActivitesFamille } from '@/features/familles/activites'
-import { resetFicheComplements } from '@/features/personnes/fiche'
 import { resetPersonnePhotos } from '@/features/personnes/photos'
 import { setTestAffectationsProvider } from '@/lib/writeAccess'
 import { resetMockDb, mockDb } from '@/mocks/db'
@@ -31,7 +30,6 @@ afterEach(() => {
   cleanup()
   server.resetHandlers()
   resetMockDb()
-  resetFicheComplements()
   resetPersonnePhotos()
   resetActivites()
   resetActivitesFamille()

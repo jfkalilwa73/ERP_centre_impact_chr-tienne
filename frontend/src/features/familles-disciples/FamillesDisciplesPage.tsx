@@ -15,7 +15,7 @@ import { useDepartements } from '@/features/departements/hooks'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import { PERMISSIONS } from '@/lib/permissions'
 import { syncAlertes } from '@/features/notifications/alertes'
-import { getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
+import { getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, programmationFamilleDisponible, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
 import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDisciples, type FamilleDisciple } from './api'
 import { FamilleDiscipleOperations, GraphiqueCroissanceFamille } from './FamilleDiscipleOperations'
 import { listerNouveauxIntegres, subscribeNouveauxIntegres, versionNouveauxIntegres } from './integrationNouveaux'
@@ -323,7 +323,6 @@ function CalendrierProgrammationFamilles({
     return new Date(date.getFullYear(), date.getMonth(), 1, 12)
   })
   const [programmationsVersion, setProgrammationsVersion] = useState(0)
-  const [erreurStockage, setErreurStockage] = useState(false)
   useEffect(() => subscribeFamilleProgrammee(() => setProgrammationsVersion((version) => version + 1)), [])
   void programmationsVersion
 
@@ -364,12 +363,11 @@ function CalendrierProgrammationFamilles({
   function selectionnerSemaine(lundi: string) {
     setSemaineSelectionnee(lundi)
     onDateSelect(dimancheSemaine(lundi))
-    setErreurStockage(false)
   }
 
   function affecterFamille(familleId: string) {
-    if (weekEnded) return
-    setErreurStockage(!setFamilleProgrammee(semaineSelectionnee, familleId))
+    if (weekEnded || !programmationFamilleDisponible) return
+    setFamilleProgrammee(semaineSelectionnee, familleId)
     onDateSelect(dimancheSemaine(semaineSelectionnee))
     syncAlertes()
   }
@@ -384,12 +382,12 @@ function CalendrierProgrammationFamilles({
         <div className="w-full sm:max-w-xs">
           <p className="mb-1 text-xs font-semibold text-slate-600">Famille responsable · semaine du {libelleSemaineSelectionnee}</p>
           {peutProgrammer ? (
-            <select aria-label={`Famille responsable pour la semaine du ${libelleSemaineSelectionnee}`} value={familleSelectionnee} onChange={(event) => affecterFamille(event.target.value)} disabled={weekEnded} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
+            <select aria-label={`Famille responsable pour la semaine du ${libelleSemaineSelectionnee}`} value={familleSelectionnee} onChange={(event) => affecterFamille(event.target.value)} disabled={weekEnded || !programmationFamilleDisponible} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
               <option value="">Aucune famille programmée</option>
               {families.map((family) => <option key={family.idFamilleDisciple} value={family.idFamilleDisciple}>{family.nom}</option>)}
             </select>
           ) : <p className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">{families.find((family) => family.idFamilleDisciple === familleSelectionnee)?.nom ?? 'Aucune famille programmée'}</p>}
-          {erreurStockage && <p role="alert" className="mt-1 text-xs font-medium text-red-700">La programmation n’a pas pu être enregistrée dans ce navigateur.</p>}
+          {!programmationFamilleDisponible && <p role="status" className="mt-1 text-xs text-slate-600">La programmation sera disponible dès que l’API AOC correspondante sera publiée.</p>}
         </div>
       </div>
       <div className="mt-3 flex items-center justify-end gap-2">

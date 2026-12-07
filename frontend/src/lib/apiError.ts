@@ -72,7 +72,7 @@ export function toApiError(error: unknown): ApiError {
       code: body?.code ?? 'HTTP_ERROR',
       message:
         response.status === 429 && !body?.code
-          ? genericMessages[429]
+          ? genericMessages[429] ?? 'Trop de tentatives. Réessayez après la pause indiquée.'
           : body?.message ?? genericMessages[response.status] ?? 'Une erreur est survenue.',
       details: body?.details,
       requestId: body?.requestId,

@@ -5,6 +5,7 @@ export type CompositionFamilleDisciple = {
   idMembre: string
   idPersonne?: string
   numeroMembre?: string | null
+  telephone?: string | null
   prenom?: string | null
   nom?: string | null
   commentaireIntegration?: string | null

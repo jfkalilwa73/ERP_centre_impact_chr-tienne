@@ -8,8 +8,22 @@ function dateLocale() {
 }
 
 /** Les programmations des familles seront lues depuis AOC quand l'API sera disponible. */
+export const programmationFamilleDisponible = false
+
 export function getProgrammationsFamilles(): Record<string, string> {
   return {}
+}
+
+export function getFamilleProgrammee(_lundi: string) {
+  return ''
+}
+
+export function getDateProgrammationFamille(_lundi: string) {
+  return ''
+}
+
+export function setFamilleProgrammee(_lundi: string, _familleId: string) {
+  return false
 }
 
 export function getProgrammationsVersion() {
