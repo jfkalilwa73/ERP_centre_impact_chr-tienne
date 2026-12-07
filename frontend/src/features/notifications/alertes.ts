@@ -8,8 +8,9 @@ import {
   syntheseBudget,
 } from '@/features/departements/budget'
 import { replaceAlertes, type Circulation } from './circulation'
-import { listerChecklistsSimulees } from '@/features/familles-disciples/simulation'
+import { listerChecklistsSimulees, listerFamillesSimulees } from '@/features/familles-disciples/simulation'
 import { dateVerrouillageChecklist, estChecklistVerrouillee } from '@/features/familles-disciples/checklistDeadline'
+import { getDateProgrammationFamille, getFamilleProgrammee, getProgrammationsFamilles } from '@/features/familles-disciples/checklistDate'
 import { listerNouveauxIntegres } from '@/features/familles-disciples/integrationNouveaux'
 import { getDepartementGestionPersonnes } from '@/features/departements/integrationDepartment'
 
@@ -37,6 +38,14 @@ function activitesParUnite() {
   ]
 }
 
+function dateCleKinshasa(date: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kinshasa', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date)
+  const valeur = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
+  return `${valeur('year')}-${valeur('month')}-${valeur('day')}`
+}
+
 export function syncAlertes() {
   const activites = activitesParUnite()
   const ids = new Set([
@@ -44,6 +53,44 @@ export function syncAlertes() {
     ...listBudgetDepartementIds(),
   ])
   const draft: Circulation[] = []
+
+  const familles = listerFamillesSimulees().data
+  Object.entries(getProgrammationsFamilles()).forEach(([lundi, familleId]) => {
+    const famille = familles.find((item) => item.idFamilleDisciple === familleId)
+    if (!famille) return
+    const lundiDate = new Date(`${lundi}T12:00:00`)
+    const dimancheDate = new Date(lundiDate)
+    dimancheDate.setDate(dimancheDate.getDate() + 6)
+    const dateDimanche = dateCleKinshasa(dimancheDate)
+    const maintenantKinshasa = dateCleKinshasa(new Date())
+    if (dateDimanche < maintenantKinshasa) return
+    const dateProgramme = getDateProgrammationFamille(lundi) || todayStamp()
+    const personnesCiblees = [...new Set([
+      famille.responsableId,
+      ...(famille.compositions ?? []).filter((membre) => membre.actif).map((membre) => membre.idPersonne),
+    ].filter((id): id is string => Boolean(id)))]
+    const libelle = (date: Date) => new Intl.DateTimeFormat('fr-FR', {
+      dateStyle: 'long', timeZone: 'Africa/Kinshasa',
+    }).format(date)
+    const sourceKey = `planning-famille:${lundi}:${familleId}`
+    draft.push({
+      id: sourceKey,
+      kind: 'alerte',
+      titre: `${famille.nom} programmée pour la semaine du ${libelle(lundiDate)}`,
+      description: `${famille.nom} est programmée pour la semaine du ${libelle(lundiDate)} au ${libelle(dimancheDate)} (culte du dimanche ${libelle(dimancheDate)}). Programmation effectuée le ${libelle(new Date(`${dateProgramme}T12:00:00`))}.`,
+      idDepartementSource: familleId,
+      nomDepartementSource: famille.nom,
+      idDepartementCible: familleId,
+      nomDepartementCible: famille.nom,
+      idAuteur: 'systeme',
+      nomAuteur: 'Système',
+      dateCreation: `${dateProgramme}T00:00:00.000Z`,
+      reponses: [],
+      luPar: [],
+      sourceKey,
+      idPersonnesNotifiees: personnesCiblees,
+    })
+  })
 
   ids.forEach((idDepartement) => {
     const nom =
@@ -117,14 +164,14 @@ export function syncAlertes() {
 
   listerChecklistsSimulees().forEach(({ familleId, checklist }) => {
     if (!estChecklistVerrouillee(checklist.dateCulte)) return
+    if (getFamilleProgrammee(checklist.dateCulte) !== familleId) return
     checklist.departements.filter((departement) => !departement.pret).forEach((departement) => {
       const sourceKey = `checklist-culte:${familleId}:${checklist.dateCulte}:${departement.idDepartement}`
-      const commentaire = departement.commentaire?.trim()
       draft.push({
         id: sourceKey,
         kind: 'alerte',
         titre: `Checklist du culte incomplète : ${departement.nomDepartement}`,
-        description: `${departement.nomDepartement} n’était pas prêt à 8 h le dimanche ${checklist.dateCulte}.${commentaire ? ` Point à consulter : ${commentaire}` : ''}`,
+        description: `${departement.nomDepartement} : la case de préparation du culte n’était pas cochée à 8 h le dimanche ${checklist.dateCulte}.`,
         idDepartementSource: departement.idDepartement,
         nomDepartementSource: departement.nomDepartement,
         idDepartementCible: departement.idDepartement,

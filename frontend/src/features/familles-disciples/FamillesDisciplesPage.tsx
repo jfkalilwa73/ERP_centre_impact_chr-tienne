@@ -1,16 +1,24 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import { useSyncExternalStore } from 'react'
-import { ArrowLeft, Building2, UsersRound, UserRoundPlus } from 'lucide-react'
+import { ArrowLeft, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Circle, ClipboardCheck, Plus, Search, UsersRound, UserRoundPlus } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
+import { Button } from '@/components/ui/Button'
 import { ChargementCentre } from '@/components/ui/Chargement'
 import { ApparitionScroll } from '@/components/ui/ApparitionScroll'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
+import { Input } from '@/components/ui/Input'
 import { DepartementBanner } from '@/features/departements/banner'
+import { isPastoralRole } from '@/features/auth/orgRoles'
 import { useDepartements } from '@/features/departements/hooks'
-import { useCurrentUser } from '@/stores/authStore'
-import { getDateChecklistCulte, setDateChecklistCulte, subscribeDateChecklistCulte } from './checklistDate'
-import { getChecklistPreparationCulte, getFamilleDisciple, listFamillesDisciples, type FamilleDisciple } from './api'
-import { FamilleDiscipleOperations } from './FamilleDiscipleOperations'
+import { useCurrentUser, useHasPermission } from '@/stores/authStore'
+import { PERMISSIONS } from '@/lib/permissions'
+import { syncAlertes } from '@/features/notifications/alertes'
+import { getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
+import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDisciples, type FamilleDisciple } from './api'
+import { FamilleDiscipleOperations, GraphiqueCroissanceFamille } from './FamilleDiscipleOperations'
+import { listerNouveauxIntegres, subscribeNouveauxIntegres, versionNouveauxIntegres } from './integrationNouveaux'
 
 const queryKeys = {
   all: ['familles-disciples'] as const,
@@ -41,114 +49,381 @@ function Badge({ children, good = false }: { children: string; good?: boolean })
 
 export function FamillesDisciplesPage() {
   const user = useCurrentUser()
+  const queryClient = useQueryClient()
   const query = useQuery({ queryKey: queryKeys.all, queryFn: listFamillesDisciples })
-  const families = query.data?.data ?? []
-  const famille = families.find((item) => item.nom.trim().toLocaleLowerCase('fr-FR') === 'famille royal') ?? families[0]
-  const familleQuery = useQuery({
-    queryKey: queryKeys.detail(famille?.idFamilleDisciple ?? 'aucune-famille'),
-    queryFn: () => getFamilleDisciple(famille!.idFamilleDisciple),
-    enabled: Boolean(famille),
-    staleTime: 30_000,
+  const families = (query.data?.data ?? []).filter((item) => item.statut === 'actif')
+  const [recherche, setRecherche] = useState('')
+  const [creationOuverte, setCreationOuverte] = useState(false)
+  const [nomNouvelleFamille, setNomNouvelleFamille] = useState('')
+  const [messageCreation, setMessageCreation] = useState('')
+  const [dateDebutNouvelleFamille, setDateDebutNouvelleFamille] = useState(() => new Date().toISOString().slice(0, 10))
+  const pastoralRole = isPastoralRole(user)
+  const peutCreer = useHasPermission(PERMISSIONS.FAMILLES_CREATE) || pastoralRole
+  const peutProgrammer = useHasPermission(PERMISSIONS.FAMILLES_UPDATE) || pastoralRole || peutCreer
+  useSyncExternalStore(subscribeNouveauxIntegres, versionNouveauxIntegres, versionNouveauxIntegres)
+  const nouveauxIntegres = listerNouveauxIntegres()
+  const detailQueries = useQueries({
+    queries: families.map((family) => ({
+      queryKey: queryKeys.detail(family.idFamilleDisciple),
+      queryFn: () => getFamilleDisciple(family.idFamilleDisciple),
+      staleTime: 30_000,
+    })),
   })
-  const familleTableau = familleQuery.data ?? famille
-  const departementsQuery = useDepartements({ page: 1, limit: 100 }, Boolean(familleTableau))
+  const famillesDetaillees = families.map((family, index) => detailQueries[index]?.data ?? family)
   const dateCulte = useSyncExternalStore(
     subscribeDateChecklistCulte,
     getDateChecklistCulte,
     getDateChecklistCulte,
   )
-  const checklistQuery = useQuery({
-    queryKey: ['familles-disciples', familleTableau?.idFamilleDisciple, 'checklist', dateCulte],
-    queryFn: () => getChecklistPreparationCulte(familleTableau!.idFamilleDisciple, dateCulte),
-    enabled: Boolean(familleTableau),
-    staleTime: 30_000,
-  })
-  const departementsActifs = (departementsQuery.data?.data ?? []).filter((item) => item.actif)
-  const checklistParDepartement = new Map(
-    (checklistQuery.data?.departements ?? []).map((item) => [item.idDepartement, item]),
+  const familleProgrammeeId = useSyncExternalStore(
+    subscribeFamilleProgrammee,
+    () => getFamilleProgrammee(dateCulte),
+    () => '',
   )
-  const departementsPrets = departementsActifs.filter(
-    (departement) => checklistParDepartement.get(departement.idDepartement)?.pret,
+  const familleProgrammee = families.find((family) => family.idFamilleDisciple === familleProgrammeeId)
+  const departementsQuery = useDepartements({ page: 1, limit: 100 })
+  const checklistQueries = useQueries({
+    queries: families.map((family) => ({
+      queryKey: ['familles-disciples', family.idFamilleDisciple, 'checklist', dateCulte],
+      queryFn: () => getChecklistPreparationCulte(family.idFamilleDisciple, dateCulte),
+      staleTime: 30_000,
+    })),
+  })
+  const famillesAvecSuivi = famillesDetaillees.map((family, index) => {
+    const composition = (family.compositions ?? []).filter((member) => member.actif)
+    const sauvegardes = new Map((checklistQueries[index]?.data?.departements ?? []).map((item) => [item.idDepartement, item]))
+    const checklist = (departementsQuery.data?.data ?? []).filter((item) => item.actif).map((item) =>
+      sauvegardes.get(item.idDepartement) ?? {
+        idDepartement: item.idDepartement,
+        nomDepartement: item.nom,
+        pret: false,
+        commentaire: '',
+      },
+    )
+    const prets = checklist.filter((item) => item.pret).length
+    const totalChecklist = checklist.length
+    const nouveaux = nouveauxIntegres.filter((item) => item.idFamilleDisciple === family.idFamilleDisciple && !item.adhesionConfirmee)
+    const couverture = family.nbDepartementsActifsTotal
+      ? Math.round(((family.nbDepartementsRepresentes ?? 0) / family.nbDepartementsActifsTotal) * 100)
+      : 0
+    return {
+      family,
+      composition,
+      nouveaux,
+      prets,
+      totalChecklist,
+      checklist,
+      progression: totalChecklist ? Math.round((prets / totalChecklist) * 100) : 0,
+      couverture,
+      checklistChargee: (checklistQueries[index]?.isSuccess ?? false) && departementsQuery.isSuccess,
+      checklistErreur: (checklistQueries[index]?.isError ?? false) || departementsQuery.isError,
+    }
+  })
+  const famillesFiltrees = useMemo(() => {
+    const terme = recherche.trim().toLocaleLowerCase('fr-FR')
+    if (!terme) return famillesAvecSuivi
+    return famillesAvecSuivi.filter(({ family }) =>
+      `${family.nom} ${family.responsableNom ?? ''}`.toLocaleLowerCase('fr-FR').includes(terme),
+    )
+  }, [famillesAvecSuivi, recherche])
+  const totalMembres = famillesAvecSuivi.reduce((total, item) => total + item.composition.length, 0)
+  const totalNouveaux = famillesAvecSuivi.reduce((total, item) => total + item.nouveaux.length, 0)
+  const familleProgrammeeSuivi = famillesAvecSuivi.find((item) => item.family.idFamilleDisciple === familleProgrammeeId)
+  const famillesAlerte = famillesAvecSuivi.filter((item) =>
+    !item.family.responsableNom || item.family.statutCompletude === 'INCOMPLET' || (item.totalChecklist > 0 && item.prets < item.totalChecklist),
   ).length
-  const nombreDepartementsChecklist = departementsActifs.length
-  const progressionCulte = nombreDepartementsChecklist
-    ? Math.round((departementsPrets / nombreDepartementsChecklist) * 100)
+  const couvertureGlobale = famillesAvecSuivi.length
+    ? Math.round(famillesAvecSuivi.reduce((total, item) => total + item.couverture, 0) / famillesAvecSuivi.length)
     : 0
-  const membres = familleTableau?.compositions ?? []
-  const membresActifs = membres.filter((membre) => membre.actif)
-  const nouveauxVenus = membresActifs.filter((membre) => membre.nouveauVenu)
+  const creationMutation = useMutation({
+    mutationFn: () => creerFamilleDisciple({ nom: nomNouvelleFamille.trim(), periodeDebut: dateDebutNouvelleFamille }),
+    onSuccess: async (famille) => {
+      setMessageCreation(famille.modeSimulation
+        ? 'Famille créée en mode local : elle est conservée dans ce navigateur, sans être enregistrée sur le serveur.'
+        : 'Famille créée.')
+      await queryClient.invalidateQueries({ queryKey: queryKeys.all })
+      setCreationOuverte(false)
+      setNomNouvelleFamille('')
+    },
+  })
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <ApparitionScroll>
         <DepartementBanner
           prenom={user?.personne.prenom || 'à vous'}
-          titre={familleTableau ? `Tableau de bord · ${familleTableau.nom}` : 'Tableau de bord de la famille'}
+          titre="Tableau de bord · Familles des Disciples"
           compact
           message=""
-          action={familleTableau && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-white/90">
-              <span>
-                <span className="text-white/65">Responsable :</span>{' '}
-                <strong className="font-semibold">{familleTableau.responsableNom || 'À désigner'}</strong>
-              </span>
+          action={(families.length > 0 || peutCreer) && (
+            <div className="flex flex-wrap items-center gap-3 text-sm text-white/90">
+              {families.length > 0 && <span><span className="text-white/65">Culte suivi :</span>{' '}<strong className="font-semibold">{dateLabel(dateCulte)}</strong></span>}
+              {familleProgrammee && <span><span className="text-white/65">Famille programmée :</span>{' '}<strong className="font-semibold">{familleProgrammee.nom}</strong></span>}
+              {peutCreer && <Button type="button" variant="glass" onClick={() => { creationMutation.reset(); setCreationOuverte(true) }}><Plus className="size-4" />Créer une famille</Button>}
             </div>
           )}
-          progressions={familleTableau ? [{
+          progressions={familleProgrammeeSuivi ? [{
             id: 'preparation-culte-famille',
-            label: 'Préparation des cultes',
-            valeur: progressionCulte,
-            detail: checklistQuery.isLoading || departementsQuery.isLoading
-              ? 'Chargement de la checklist…'
-              : checklistQuery.isError || departementsQuery.isError
-                ? 'Checklist momentanément indisponible.'
-                : nombreDepartementsChecklist
-                  ? `${departementsPrets} / ${nombreDepartementsChecklist} départements prêts pour le culte du ${dateLabel(dateCulte)}.`
-                  : 'Aucun point à cocher pour le moment.',
+            label: `Préparation · ${familleProgrammeeSuivi.family.nom}`,
+            valeur: familleProgrammeeSuivi.totalChecklist ? familleProgrammeeSuivi.progression : 0,
+            detail: familleProgrammeeSuivi.checklistChargee
+              ? `${familleProgrammeeSuivi.prets} / ${familleProgrammeeSuivi.totalChecklist} étapes terminées pour le ${dateLabel(dateCulte)}.`
+              : familleProgrammeeSuivi.checklistErreur ? 'Checklist indisponible.' : 'Chargement de la checklist…',
           }] : undefined}
         />
       </ApparitionScroll>
 
-      {query.isLoading && <ChargementCentre label="Chargement du tableau de bord de la famille…" page />}
+      {query.isLoading && <ChargementCentre label="Chargement du tableau de bord des familles…" page />}
       {query.isError && (
         <Alert variant="error" title="Impossible de charger les Familles des Disciples">
           {query.error.message}
         </Alert>
       )}
-      {familleQuery.isError && !familleTableau && (
-        <Alert variant="error" title="Impossible de charger cette famille">
-          {familleQuery.error.message}
-        </Alert>
-      )}
-      {query.isSuccess && !familleTableau && (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 p-10 text-center">
+      {messageCreation && <Alert variant="info" title="Famille ajoutée">{messageCreation}</Alert>}
+      {query.isSuccess && families.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <UsersRound className="mx-auto size-8 text-slate-400" aria-hidden="true" />
-          <h2 className="mt-3 font-semibold text-slate-900">Aucune famille disponible</h2>
-          <p className="mt-1 text-sm text-slate-600">Le tableau de bord apparaîtra dès qu’une famille sera créée.</p>
+          <h2 className="mt-3 font-semibold text-slate-900">Aucune famille active</h2>
+          <p className="mt-1 text-sm text-slate-600">Les familles apparaîtront ici dès qu’elles seront activées.</p>
         </div>
       )}
 
-      {familleTableau && (
+      {families.length > 0 && <>
         <ApparitionScroll>
-          <section aria-label={`Indicateurs de ${familleTableau.nom}`} className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <IndicateurCarte label="Membres actifs" valeur={membresActifs.length} detail="Suivis dans cette famille" icon={UsersRound} />
-            <IndicateurCarte label="Nouveaux venus" valeur={nouveauxVenus.length} detail="Accueillis par cette famille" icon={UserRoundPlus} />
-            <IndicateurCarte
-              label="Départements représentés"
-              valeur={`${familleTableau.nbDepartementsRepresentes ?? 0}${familleTableau.nbDepartementsActifsTotal === undefined ? '' : ` / ${familleTableau.nbDepartementsActifsTotal}`}`}
-              detail="Couverture des départements actifs"
-              icon={Building2}
-            />
+          <section aria-label="Indicateurs des familles" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <IndicateurCarte label="Familles actives" valeur={families.length} detail="Équipes en suivi" icon={UsersRound} />
+            <IndicateurCarte label="Membres suivis" valeur={totalMembres} detail="Membres actifs des familles" icon={UserRoundPlus} />
+            <IndicateurCarte label="Nouveaux accueillis" valeur={totalNouveaux} detail="À accompagner vers l’intégration" icon={UserRoundPlus} />
+            <IndicateurCarte label="Couverture moyenne" valeur={`${couvertureGlobale}%`} detail="Départements représentés" icon={Building2} />
           </section>
         </ApparitionScroll>
-      )}
 
-      {familleTableau && (
         <ApparitionScroll>
-          <FamilleDiscipleOperations famille={familleTableau} datePreparationCulte={dateCulte} onDatePreparationCulteChange={setDateChecklistCulte} />
+          <section aria-label="Suivi des familles" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Suivi des familles</h2>
+              <p className="mt-1 text-sm text-slate-600">Responsables, membres, départements et préparation du culte sélectionné.</p>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <label className="flex min-w-64 flex-1 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5 focus-within:border-brand-500">
+                <Search className="size-4 text-slate-400" aria-hidden="true" />
+                <span className="sr-only">Rechercher une famille ou un responsable</span>
+                <input value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Rechercher une famille ou un responsable" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" />
+              </label>
+              <p className="flex items-center gap-2 text-sm text-slate-600">
+                {famillesAlerte > 0 ? <CircleAlert className="size-4 text-amber-600" aria-hidden="true" /> : <Check className="size-4 text-emerald-600" aria-hidden="true" />}
+                {famillesAlerte > 0 ? `${famillesAlerte} famille(s) à suivre` : 'Aucune alerte de suivi'}
+              </p>
+            </div>
+
+            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+              {famillesFiltrees.map(({ family, composition, nouveaux, prets, totalChecklist, checklist, progression, couverture, checklistChargee, checklistErreur }) => (
+                <article key={family.idFamilleDisciple} className="rounded-xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-900">{family.nom}</h3>
+                      <p className="mt-1 text-sm text-slate-600">Responsable : {family.responsableNom || 'À désigner'}</p>
+                    </div>
+                    <Badge good={Boolean(family.responsableNom) && family.statutCompletude !== 'INCOMPLET'}>{family.idFamilleDisciple === familleProgrammeeId ? 'Programmée' : family.statutCompletude === 'INCOMPLET' ? 'À compléter' : family.responsableNom ? 'Active' : 'Responsable à désigner'}</Badge>
+                  </div>
+                  <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-lg bg-slate-50 p-3"><p className="text-slate-500">Membres actifs</p><p className="mt-1 font-semibold text-slate-900">{composition.length}</p></div>
+                    <div className="rounded-lg bg-slate-50 p-3"><p className="text-slate-500">Nouveaux à accompagner</p><p className="mt-1 font-semibold text-slate-900">{nouveaux.length}</p></div>
+                  </div>
+                  <div className="mt-4">
+                    <div className="flex justify-between gap-3 text-sm"><span className="text-slate-600">Départements représentés</span><span className="font-medium text-slate-800">{family.nbDepartementsRepresentes ?? 0}{family.nbDepartementsActifsTotal === undefined ? '' : ` / ${family.nbDepartementsActifsTotal}`}</span></div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${couverture}%` }} /></div>
+                  </div>
+                  <div className="mt-4 rounded-lg border border-slate-100 p-3">
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="flex items-center gap-2 text-slate-700"><ClipboardCheck className="size-4" aria-hidden="true" />Checklist du {dateLabel(dateCulte)}</span>
+                      <span className="font-semibold text-slate-900">{checklistChargee ? `${prets} / ${totalChecklist}` : checklistErreur ? 'Indisponible' : 'Chargement…'}</span>
+                    </div>
+                    {checklistChargee && totalChecklist > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${progression}%` }} /></div>}
+                    {checklistChargee && totalChecklist > 0 && <details className="mt-3 text-sm">
+                      <summary className="checklist-steps-toggle cursor-pointer font-semibold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">Voir les étapes ({prets} cochées · {totalChecklist - prets} restantes)</summary>
+                      <ul className="mt-2 flex flex-col gap-2">
+                        {checklist.map((item) => <li key={item.idDepartement} className="flex items-start gap-2 text-slate-700">
+                          {item.pret ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-label="Prêt" /> : <Circle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-label="À préparer" />}
+                          <span>{item.nomDepartement}{item.commentaire?.trim() && <span className="block text-xs text-slate-500">{item.commentaire}</span>}</span>
+                        </li>)}
+                      </ul>
+                    </details>}
+                  </div>
+                  <div className="mt-4"><GraphiqueCroissanceFamille membres={family.compositions ?? []} compact /></div>
+                </article>
+              ))}
+            </div>
+            {famillesFiltrees.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Aucune famille ne correspond à cette recherche.</p>}
+          </section>
         </ApparitionScroll>
-      )}
+
+        <ApparitionScroll>
+          <section aria-label="Programmation de la préparation des repas" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <CalendrierProgrammationFamilles families={families} dateCulte={dateCulte} peutProgrammer={peutProgrammer} onDateSelect={setDateChecklistCulte} />
+          </section>
+        </ApparitionScroll>
+      </>}
+      <Dialog open={creationOuverte} onOpenChange={setCreationOuverte}>
+        <DialogContent title="Créer une famille des Disciples" description="Ajoutez une famille au tableau de bord. Vous pourrez ensuite ouvrir sa fiche pour compléter son suivi.">
+          <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); creationMutation.mutate() }}>
+            {creationMutation.isError && <Alert variant="error" title="Création impossible">{creationMutation.error.message}</Alert>}
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">Nom de la famille<Input value={nomNouvelleFamille} onChange={(event) => setNomNouvelleFamille(event.target.value)} required maxLength={100} placeholder="Ex. Famille Grâce" /></label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">Date de début<Input type="date" value={dateDebutNouvelleFamille} onChange={(event) => setDateDebutNouvelleFamille(event.target.value)} required /></label>
+            <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setCreationOuverte(false)}>Annuler</Button><Button type="submit" isLoading={creationMutation.isPending} disabled={!nomNouvelleFamille.trim() || !dateDebutNouvelleFamille}><Plus className="size-4" />Créer la famille</Button></div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </main>
+  )
+}
+
+function cleDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function dateDepuisCle(value: string) {
+  return new Date(`${value}T12:00:00`)
+}
+
+function debutSemaine(value: string) {
+  const date = dateDepuisCle(value)
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
+  return cleDate(date)
+}
+
+function dimancheSemaine(lundi: string) {
+  const date = dateDepuisCle(lundi)
+  date.setDate(date.getDate() + 6)
+  return cleDate(date)
+}
+
+function dateAujourdhuiKinshasa() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kinshasa', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date())
+  const valeur = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
+  return `${valeur('year')}-${valeur('month')}-${valeur('day')}`
+}
+
+function CalendrierProgrammationFamilles({
+  families,
+  dateCulte,
+  peutProgrammer,
+  onDateSelect,
+}: {
+  families: FamilleDisciple[]
+  dateCulte: string
+  peutProgrammer: boolean
+  onDateSelect: (date: string) => void
+}) {
+  const [semaineSelectionnee, setSemaineSelectionnee] = useState(() => debutSemaine(dateCulte))
+  const [moisAffiche, setMoisAffiche] = useState(() => {
+    const date = dateDepuisCle(dateCulte)
+    return new Date(date.getFullYear(), date.getMonth(), 1, 12)
+  })
+  const [programmationsVersion, setProgrammationsVersion] = useState(0)
+  const [erreurStockage, setErreurStockage] = useState(false)
+  useEffect(() => subscribeFamilleProgrammee(() => setProgrammationsVersion((version) => version + 1)), [])
+  void programmationsVersion
+
+  const programmations = getProgrammationsFamilles()
+  const joursDansMois = new Date(moisAffiche.getFullYear(), moisAffiche.getMonth() + 1, 0).getDate()
+  const decalageDebut = (new Date(moisAffiche.getFullYear(), moisAffiche.getMonth(), 1).getDay() + 6) % 7
+  const cellules = [...Array<null>(decalageDebut).fill(null), ...Array.from({ length: joursDansMois }, (_, index) => index + 1)]
+  while (cellules.length % 7 !== 0) cellules.push(null)
+  const semaines = Array.from({ length: cellules.length / 7 }, (_, index) => {
+    const jours = cellules.slice(index * 7, index * 7 + 7)
+    const premierJour = jours.find((jour): jour is number => jour !== null)
+    const lundi = premierJour === undefined
+      ? ''
+      : cleDate(new Date(moisAffiche.getFullYear(), moisAffiche.getMonth(), premierJour - ((index === 0) ? decalageDebut : 0), 12))
+    const lundiDate = lundi ? dateDepuisCle(lundi) : new Date(moisAffiche.getFullYear(), moisAffiche.getMonth(), 1, 12)
+    lundiDate.setDate(lundiDate.getDate() - ((lundiDate.getDay() + 6) % 7))
+    return { jours, lundi: cleDate(lundiDate) }
+  })
+  const joursSemaine = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(2026, 0, 5 + index, 12)
+    return new Intl.DateTimeFormat('fr-FR', { weekday: 'short' }).format(date)
+  })
+  const libelleMois = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(moisAffiche)
+  const familleSelectionnee = programmations[semaineSelectionnee] ?? ''
+  const weekEnded = dimancheSemaine(semaineSelectionnee) < dateAujourdhuiKinshasa()
+  const lundiSelectionne = dateDepuisCle(semaineSelectionnee)
+  const dimancheSelectionne = dateDepuisCle(dimancheSemaine(semaineSelectionnee))
+  const libelleSemaineSelectionnee = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).formatRange(lundiSelectionne, dimancheSelectionne)
+
+  function changerMois(decalage: number) {
+    const moisSuivant = new Date(moisAffiche.getFullYear(), moisAffiche.getMonth() + decalage, 1, 12)
+    setMoisAffiche(moisSuivant)
+    const lundi = debutSemaine(cleDate(moisSuivant))
+    setSemaineSelectionnee(lundi)
+    onDateSelect(dimancheSemaine(lundi))
+  }
+
+  function selectionnerSemaine(lundi: string) {
+    setSemaineSelectionnee(lundi)
+    onDateSelect(dimancheSemaine(lundi))
+    setErreurStockage(false)
+  }
+
+  function affecterFamille(familleId: string) {
+    if (weekEnded) return
+    setErreurStockage(!setFamilleProgrammee(semaineSelectionnee, familleId))
+    onDateSelect(dimancheSemaine(semaineSelectionnee))
+    syncAlertes()
+  }
+
+  return (
+    <section className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4" aria-label="Calendrier de programmation des familles">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+        <div>
+          <h3 className="flex items-center gap-2 font-semibold text-slate-900"><CalendarDays className="size-5 text-brand-700" aria-hidden="true" />Calendrier hebdomadaire</h3>
+          <p className="mt-1 text-sm text-slate-600">Chaque ligne représente une semaine complète.</p>
+        </div>
+        <div className="w-full sm:max-w-xs">
+          <p className="mb-1 text-xs font-semibold text-slate-600">Famille responsable · semaine du {libelleSemaineSelectionnee}</p>
+          {peutProgrammer ? (
+            <select aria-label={`Famille responsable pour la semaine du ${libelleSemaineSelectionnee}`} value={familleSelectionnee} onChange={(event) => affecterFamille(event.target.value)} disabled={weekEnded} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
+              <option value="">Aucune famille programmée</option>
+              {families.map((family) => <option key={family.idFamilleDisciple} value={family.idFamilleDisciple}>{family.nom}</option>)}
+            </select>
+          ) : <p className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">{families.find((family) => family.idFamilleDisciple === familleSelectionnee)?.nom ?? 'Aucune famille programmée'}</p>}
+          {erreurStockage && <p role="alert" className="mt-1 text-xs font-medium text-red-700">La programmation n’a pas pu être enregistrée dans ce navigateur.</p>}
+        </div>
+      </div>
+      <div className="mt-3 flex items-center justify-end gap-2">
+        <Button type="button" variant="secondary" size="sm" aria-label="Mois précédent" onClick={() => changerMois(-1)}><ChevronLeft className="size-4" /></Button>
+        <span className="min-w-36 text-center text-sm font-semibold capitalize text-slate-800">{libelleMois}</span>
+        <Button type="button" variant="secondary" size="sm" aria-label="Mois suivant" onClick={() => changerMois(1)}><ChevronRight className="size-4" /></Button>
+      </div>
+      <div className="mt-3 grid grid-cols-7 gap-1 sm:gap-1.5">
+        {joursSemaine.map((jour) => <div key={jour} className="py-1 text-center text-xs font-semibold uppercase text-slate-500">{jour}</div>)}
+        {semaines.map(({ jours, lundi }) => {
+          const nomFamille = families.find((family) => family.idFamilleDisciple === programmations[lundi])?.nom
+          const selectionnee = lundi === semaineSelectionnee
+          const dimanche = dateDepuisCle(dimancheSemaine(lundi))
+          const semainePassee = dimancheSemaine(lundi) < dateAujourdhuiKinshasa()
+          const libelleSemaine = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).formatRange(dateDepuisCle(lundi), dimanche)
+          return <div key={lundi} className={`planning-week-row col-span-7 rounded-lg border p-1.5 sm:p-2 ${selectionnee ? 'planning-week-selected border-brand-300 bg-brand-50/70' : 'border-slate-200 bg-white'}`}>
+            <button type="button" onClick={() => selectionnerSemaine(lundi)} aria-pressed={selectionnee} disabled={semainePassee} className="flex min-h-8 w-full items-center justify-between gap-2 rounded px-1.5 text-left text-xs hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed">
+              <span className="shrink-0 font-semibold text-slate-700">Semaine {libelleSemaine}{semainePassee ? ' · passée' : ''}</span>
+              <span className={`truncate text-right ${nomFamille ? 'planning-family-name font-semibold text-brand-800' : 'text-slate-500'}`}>{nomFamille ?? (peutProgrammer ? 'À planifier' : 'Aucune famille')}</span>
+            </button>
+            <div className="grid grid-cols-7 gap-1">
+              {jours.map((jour, index) => {
+                const cleJour = jour === null ? '' : cleDate(new Date(moisAffiche.getFullYear(), moisAffiche.getMonth(), jour, 12))
+                return jour === null
+                  ? <div key={`vide-${index}`} className="h-7" aria-hidden="true" />
+                  : <button key={cleJour} type="button" onClick={() => selectionnerSemaine(lundi)} disabled={semainePassee} aria-label={`${new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full' }).format(dateDepuisCle(cleJour))}, sélectionner la semaine`} className={`h-7 rounded text-xs disabled:cursor-not-allowed ${selectionnee ? 'bg-brand-700 font-semibold text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{jour}</button>
+              })}
+            </div>
+          </div>
+        })}
+      </div>
+      {weekEnded && <p className="mt-2 text-sm font-medium text-amber-800">Cette semaine est déjà passée : elle ne peut plus être programmée.</p>}
+      <p className="mt-2 text-xs text-slate-500">La famille choisie est responsable de la checklist du dimanche de cette semaine.</p>
+    </section>
   )
 }
 
@@ -179,12 +454,60 @@ function IndicateurCarte({
 
 export function FamilleDiscipleDetailPage() {
   const { familleDiscipleId = '' } = useParams()
+  const user = useCurrentUser()
   const query = useQuery({
     queryKey: queryKeys.detail(familleDiscipleId),
     queryFn: () => getFamilleDisciple(familleDiscipleId),
     enabled: Boolean(familleDiscipleId),
   })
+  const dateChecklist = useSyncExternalStore(
+    subscribeDateChecklistCulte,
+    getDateChecklistCulte,
+    getDateChecklistCulte,
+  )
+  const familleProgrammeeId = useSyncExternalStore(
+    subscribeFamilleProgrammee,
+    () => getFamilleProgrammee(dateChecklist),
+    () => '',
+  )
+  const familleEstProgrammee = familleProgrammeeId === familleDiscipleId
+  const departementsQuery = useDepartements(
+    { page: 1, limit: 100 },
+    Boolean(familleEstProgrammee),
+  )
+  const checklistQuery = useQuery({
+    queryKey: ['familles-disciples', familleDiscipleId, 'checklist', dateChecklist],
+    queryFn: () => getChecklistPreparationCulte(familleDiscipleId, dateChecklist),
+    enabled: Boolean(familleDiscipleId && dateChecklist && familleEstProgrammee),
+    staleTime: 30_000,
+  })
   const famille = query.data
+  const sauvegardesChecklist = new Map(
+    (checklistQuery.data?.departements ?? []).map((departement) => [departement.idDepartement, departement]),
+  )
+  const checklist = (departementsQuery.data?.data ?? [])
+    .filter((departement) => departement.actif)
+    .map((departement) => sauvegardesChecklist.get(departement.idDepartement) ?? {
+      idDepartement: departement.idDepartement,
+      nomDepartement: departement.nom,
+      pret: false,
+      commentaire: '',
+    })
+  const pointsPrets = checklist.filter((departement) => departement.pret).length
+  const totalChecklist = checklist.length
+  const progressionChecklist = totalChecklist ? Math.round((pointsPrets / totalChecklist) * 100) : 0
+  const detailChecklist = checklistQuery.isLoading || departementsQuery.isLoading
+    ? `Chargement de la checklist du ${dateLabel(dateChecklist)}…`
+    : checklistQuery.isError || departementsQuery.isError
+      ? 'Checklist du culte momentanément indisponible.'
+      : totalChecklist
+        ? `${pointsPrets} / ${totalChecklist} départements cochés pour le ${dateLabel(dateChecklist)}.`
+        : 'Aucun département dans cette checklist.'
+  const statutProgrammation = familleProgrammeeId
+    ? familleEstProgrammee
+      ? `Programmée pour le culte du ${dateLabel(dateChecklist)}.`
+      : `Non programmée pour le culte du ${dateLabel(dateChecklist)}.`
+    : `Aucune famille programmée pour le culte du ${dateLabel(dateChecklist)}.`
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -198,30 +521,19 @@ export function FamilleDiscipleDetailPage() {
       {query.isError && <Alert variant="error" title="Impossible de charger cette famille">{query.error.message}</Alert>}
       {famille && (
         <>
-          {famille.modeSimulation && (
-            <Alert variant="info" title="Mode simulation">
-              Tu peux essayer l’accueil, le suivi des présences et la checklist. Les changements ne sont pas enregistrés dans la base.
-            </Alert>
-          )}
-          <header className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand-700">Famille des Disciples</p>
-                <h1 className="mt-2 text-2xl font-bold text-slate-950">{famille.nom}</h1>
-                <p className="mt-2 text-sm text-slate-600">Période : {periodeLabel(famille)}</p>
-                <p className="mt-1 text-sm text-slate-600">Responsable : {famille.responsableNom || 'À désigner'}</p>
-              </div>
-              <div className="flex gap-2">
-                <Badge good={famille.statut === 'actif'}>{famille.statut}</Badge>
-                {famille.statutCompletude && <Badge good={famille.statutCompletude === 'COMPLET'}>{famille.statutCompletude}</Badge>}
-              </div>
-            </div>
-            {famille.nbDepartementsActifsTotal !== undefined && (
-              <p className="mt-5 text-sm font-medium text-slate-700">
-                Départements représentés : {famille.nbDepartementsRepresentes ?? 0} / {famille.nbDepartementsActifsTotal}
-              </p>
-            )}
-          </header>
+          <DepartementBanner
+            prenom={user?.personne.prenom || 'à vous'}
+            titre={`Tableau de bord · ${famille.nom}`}
+            message={`Période : ${periodeLabel(famille)} · Responsable : ${famille.responsableNom || 'À désigner'} · ${statutProgrammation}`}
+            progressions={familleEstProgrammee ? [
+              {
+                id: `checklist-${famille.idFamilleDisciple}`,
+                label: `Préparation du culte · ${famille.nom}`,
+                valeur: progressionChecklist,
+                detail: detailChecklist,
+              },
+            ] : undefined}
+          />
           <FamilleDiscipleOperations famille={famille} />
         </>
       )}

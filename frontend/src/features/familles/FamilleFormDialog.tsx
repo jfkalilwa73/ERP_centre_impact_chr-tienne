@@ -141,17 +141,6 @@ export function FamilleFormDialog({
             </div>
           </FormField>
 
-          <FormField id="famille-zone" label="Zone" error={errors.zone?.message}>
-            <Input
-              id="famille-zone"
-              autoComplete="off"
-              placeholder="Nord"
-              hasError={Boolean(errors.zone)}
-              aria-describedby={errors.zone ? errorId('famille-zone') : undefined}
-              {...register('zone')}
-            />
-          </FormField>
-
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField id="famille-responsable" label="Responsable" error={errors.responsableId?.message}>
               <Select id="famille-responsable" {...register('responsableId')}>

@@ -2,6 +2,7 @@ import { api } from '@/lib/apiClient'
 import { ApiError } from '@/lib/apiError'
 import {
   admettreNouveauVenuSimule,
+  creerFamilleSimulee,
   enregistrerChecklistSimulee,
   enregistrerSuiviSimule,
   listerFamillesSimulees,
@@ -119,6 +120,16 @@ export async function getFamilleDisciple(id: string): Promise<FamilleDisciple> {
     const simulee = obtenirFamilleSimulee(id)
     if (simulee) return simulee
     throw error
+  }
+}
+
+export async function creerFamilleDisciple(input: { nom: string; periodeDebut: string }) {
+  try {
+    const { data } = await api.post<FamilleDisciple>('/familles-disciples', input)
+    return data
+  } catch (error) {
+    if (!estRouteAbsente(error)) throw error
+    return creerFamilleSimulee(input)
   }
 }
 

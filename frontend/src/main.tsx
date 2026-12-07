@@ -1,7 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
 
 /**
  * Les mocks MSW remplacent l'API tant que le backend Laravel n'expose pas les
@@ -19,10 +18,46 @@ async function startMockServer() {
   await worker.start({ onUnhandledRequest: 'bypass' })
 }
 
-startMockServer().then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
+const root = createRoot(document.getElementById('root')!)
+
+function Demarrage({ erreur }: { erreur?: string }) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-center text-white">
+      <div role={erreur ? 'alert' : 'status'} className="max-w-xl">
+        <p className="text-lg font-semibold">
+          {erreur ? 'Impossible de charger l’application.' : 'Démarrage de l’application…'}
+        </p>
+        {erreur && <pre className="mt-3 whitespace-pre-wrap break-words text-left text-sm text-white/70">{erreur}</pre>}
+        {erreur && <p className="mt-3 text-sm text-white/70">Rechargez la page après correction.</p>}
+      </div>
+    </main>
   )
-})
+}
+
+root.render(
+  <StrictMode>
+    <Demarrage />
+  </StrictMode>,
+)
+
+async function demarrerApplication() {
+  try {
+    await startMockServer()
+    const { default: App } = await import('./App.tsx')
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    )
+  } catch (error) {
+    console.error('Impossible de démarrer l’application.', error)
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+    root.render(
+      <StrictMode>
+        <Demarrage erreur={detail} />
+      </StrictMode>,
+    )
+  }
+}
+
+void demarrerApplication()

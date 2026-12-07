@@ -1,21 +1,23 @@
 import { Outlet, useParams } from 'react-router-dom'
 import { ChargementCentre } from '@/components/ui/Chargement'
-import { canSeeAllUnits } from '@/features/auth/orgRoles'
+import { canSeeAllUnits, isPastoralRole } from '@/features/auth/orgRoles'
 import { canAccessDepartementUnit } from '@/features/departements/roles'
 import { usePersonneAffectations } from '@/features/personnes/hooks'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 
-/** Interface d'un département : DGE / admin / pasteur, ou chef / adjoint / superviseur de l'unité. */
+/** Interface détaillée d'un département : DGE / admin, ou responsable de l'unité. */
 export function DepartementAccessRoute() {
   const { departementId } = useParams<{ departementId: string }>()
   const user = useCurrentUser()
-  const canViewWide =
-    canSeeAllUnits(user) ||
-    useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) ||
-    useHasPermission(PERMISSIONS.DEPARTEMENTS_CREATE)
+  const pastoralRole = isPastoralRole(user)
+  const canUpdate = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE)
+  const canCreate = useHasPermission(PERMISSIONS.DEPARTEMENTS_CREATE)
+  const canViewWide = canSeeAllUnits(user) || canUpdate || canCreate
   const affectationsQuery = usePersonneAffectations(user?.personne.idPersonne)
+
+  if (pastoralRole) return <ForbiddenPage />
 
   if (!canViewWide && affectationsQuery.isLoading) {
     return <ChargementCentre label="Vérification de l'accès…" page />

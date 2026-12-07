@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { listFamillesDisciples } from '@/features/familles-disciples/api'
+import { getFamilleProgrammee, subscribeFamilleProgrammee } from '@/features/familles-disciples/checklistDate'
 import {
   enregistrerNouveauIntegre,
   listerNouveauxIntegres,
@@ -57,15 +58,25 @@ export function IntegrationAccueilPanel({
   const [commentaire, setCommentaire] = useState('')
   const [erreur, setErreur] = useState('')
   const [enregistre, setEnregistre] = useState(false)
+  const familleProgrammeeId = useSyncExternalStore(
+    subscribeFamilleProgrammee,
+    () => getFamilleProgrammee(dateAccueil),
+    () => '',
+  )
   useSyncExternalStore(subscribeNouveauxIntegres, versionNouveauxIntegres, versionNouveauxIntegres)
   const familles = famillesQuery.data?.data.filter((famille) => famille.statut === 'actif') ?? []
+  const famillesPourDate = familleProgrammeeId
+    ? familles.filter((famille) => famille.idFamilleDisciple === familleProgrammeeId)
+    : familles
   const accueils = listerNouveauxIntegres().filter((item) => item.idDepartementIntegration === departementId)
 
   if (!estDepartementIntegration && !canConfigure) return null
 
   useEffect(() => {
-    if (!familleId && familles.length) setFamilleId(familles[0]!.idFamilleDisciple)
-  }, [familles, familleId])
+    if (familleProgrammeeId && famillesPourDate.length) setFamilleId(familleProgrammeeId)
+    else if (!familleId && famillesPourDate.length) setFamilleId(famillesPourDate[0]!.idFamilleDisciple)
+    else if (familleProgrammeeId && !famillesPourDate.length) setFamilleId('')
+  }, [famillesPourDate, familleId, familleProgrammeeId])
 
   function enregistrer(event: FormEvent) {
     event.preventDefault()
@@ -129,8 +140,9 @@ export function IntegrationAccueilPanel({
           <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">Date du premier accueil<Input type="date" value={dateAccueil} onChange={(event) => setDateAccueil(event.target.value)} required /></label>
           <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800 md:col-span-2">Famille programmée pour le suivi<Select value={familleId} onChange={(event) => setFamilleId(event.target.value)} required disabled={familles.length === 0}>
             <option value="">Choisir une famille</option>
-            {familles.map((famille) => <option key={famille.idFamilleDisciple} value={famille.idFamilleDisciple}>{famille.nom}</option>)}
+            {famillesPourDate.map((famille) => <option key={famille.idFamilleDisciple} value={famille.idFamilleDisciple}>{famille.nom}</option>)}
           </Select></label>
+          {familleProgrammeeId && famillesPourDate.length === 0 && <Alert variant="warning" title="Famille programmée introuvable">Vérifiez la programmation du culte du {dateAccueil} avant de transmettre ce nouvel accueil.</Alert>}
           <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800 md:col-span-2">Note utile au suivi familial<textarea value={commentaire} onChange={(event) => setCommentaire(event.target.value)} maxLength={500} rows={3} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" placeholder="Disponibilités, point à reprendre avec la personne…" /></label>
           <div className="flex justify-end md:col-span-2"><Button type="submit" disabled={!familleId || !prenom.trim() || !nom.trim()}>{`Transmettre à la famille`}</Button></div>
         </form>

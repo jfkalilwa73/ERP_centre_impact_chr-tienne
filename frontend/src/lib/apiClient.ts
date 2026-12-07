@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
 import { toApiError } from './apiError'
+import { storeLoginNotice } from './loginNotice'
 
 const LOGIN_PATH = '/auth/login'
 
@@ -38,7 +39,13 @@ api.interceptors.response.use(
     const apiError = toApiError(error)
     const isLoginAttempt = axios.isAxiosError(error) && error.config?.url === LOGIN_PATH
 
-    if (apiError.status === 401 && !isLoginAttempt) {
+    const accountAccessRevoked =
+      apiError.code === 'ACCOUNT_SUSPENDED' || apiError.code === 'ACCOUNT_DISABLED'
+
+    if ((apiError.status === 401 && !isLoginAttempt) || accountAccessRevoked) {
+      if (accountAccessRevoked && !isLoginAttempt) {
+        storeLoginNotice(apiError.message)
+      }
       useAuthStore.getState().closeSession()
     }
 

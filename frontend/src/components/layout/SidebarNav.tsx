@@ -1,8 +1,9 @@
 import { useId, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { NavLink, useLocation } from 'react-router-dom'
-import { ChevronDown, Heart, Layers } from 'lucide-react'
+import { ChevronDown, Heart, Layers, UsersRound } from 'lucide-react'
 import { cn } from '@/lib/cn'
-import { canSeeAllUnits, canSeePilotageDge } from '@/features/auth/orgRoles'
+import { canSeeAllUnits, canSeePilotageDge, hasEffectivePermission, isPastoralRole } from '@/features/auth/orgRoles'
 import { applicationPageFromPath, useApplicationPageAccess } from '@/features/auth/applicationPageAccess'
 import { PERMISSIONS } from '@/lib/permissions'
 import type { ApplicationPageId } from '@/features/auth/unitPageAccess'
@@ -14,6 +15,7 @@ import { canAccessDepartementUnit } from '@/features/departements/roles'
 import { useFamilles, useFamillesByIds } from '@/features/familles/hooks'
 import { canAccessFamilleUnit } from '@/features/familles/roles'
 import { usePersonneAffectations, usePersonneFamilles } from '@/features/personnes/hooks'
+import { listFamillesDisciples } from '@/features/familles-disciples/api'
 import { isNavGroup, navigation, type NavItem } from '@/routes/navigation'
 
 type SidebarNavProps = {
@@ -75,6 +77,7 @@ function isChildActive(pathname: string, item: NavItem) {
 function groupIdFromPath(pathname: string): string | null {
   if (pathname === '/departements' || pathname.startsWith('/departements/')) return 'departements'
   if (pathname === '/familles' || pathname.startsWith('/familles/')) return 'familles'
+  if (pathname === '/familles-disciples' || pathname.startsWith('/familles-disciples/')) return 'familles-disciples'
   if (
     pathname.startsWith('/comptes') ||
     pathname.startsWith('/roles') ||
@@ -84,6 +87,90 @@ function groupIdFromPath(pathname: string): string | null {
     return 'administration'
   }
   return null
+}
+
+function FamillesDisciplesNav({
+  onNavigate,
+  collapsed,
+  open,
+  onToggle,
+  canAccessList,
+}: {
+  onNavigate?: () => void
+  collapsed?: boolean
+  open: boolean
+  onToggle: (id: string) => void
+  canAccessList: boolean
+}) {
+  const user = useCurrentUser()
+  const permissionsUtilisateur = useCurrentUser()?.permissions ?? []
+  const permissionsSession = (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
+  const permissions = permissionsUtilisateur.length > 0 ? permissionsUtilisateur : permissionsSession
+  const pastoralRole = isPastoralRole(user)
+  const peutGererToutes = hasEffectivePermission(user, PERMISSIONS.FAMILLES_CREATE, permissions) ||
+    hasEffectivePermission(user, PERMISSIONS.FAMILLES_UPDATE, permissions)
+  const peutVoirToutes = canSeeAllUnits(user) || peutGererToutes
+  const query = useQuery({
+    queryKey: ['familles-disciples'],
+    queryFn: listFamillesDisciples,
+    enabled: canAccessList && !pastoralRole,
+    staleTime: 30_000,
+  })
+  const personneId = user?.personne.idPersonne
+  const familles = (query.data?.data ?? [])
+    .filter((famille) => famille.statut === 'actif')
+    .filter((famille) => peutVoirToutes || Boolean(personneId && famille.responsableId === personneId))
+  const familleLinks: NavItem[] = (pastoralRole ? [] : familles).map((famille) => ({
+    to: `/familles-disciples/${famille.idFamilleDisciple}`,
+    label: famille.nom,
+    icon: UsersRound,
+  }))
+  if (!canAccessList) return null
+
+  const parentItem: NavItem = {
+    to: '/familles-disciples',
+    label: 'Familles des Disciples',
+    icon: UsersRound,
+  }
+  const panelId = 'familles-disciples-nav-list'
+
+  if (collapsed) {
+    return <>
+      <NavItemLink item={parentItem} onNavigate={onNavigate} collapsed />
+      {familleLinks.map((item) => <NavItemLink key={item.to} item={item} onNavigate={onNavigate} collapsed />)}
+    </>
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-0.5">
+        <NavLink to={parentItem.to} onClick={onNavigate} className={({ isActive }) => cn(linkClassName(isActive), 'min-w-0 flex-1')}>
+          <UsersRound className="size-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">Familles des Disciples</span>
+        </NavLink>
+        <button
+          type="button"
+          aria-label={open ? 'Masquer les familles des disciples' : 'Afficher les familles des disciples'}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => onToggle('familles-disciples')}
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/8 hover:text-white"
+        >
+          <ChevronDown className={cn('size-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]', open && 'rotate-180')} aria-hidden="true" />
+        </button>
+      </div>
+      <div id={panelId} className="nav-accordion" data-open={open} aria-hidden={!open} inert={!open || undefined}>
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-col gap-0.5">
+            {familleLinks.map((item) => <NavItemLink key={item.to} item={item} onNavigate={onNavigate} nested />)}
+            {!pastoralRole && !query.isLoading && familleLinks.length === 0 && (
+              <p className="py-2 pl-10 pr-3 text-xs text-white/55">Aucune famille active attribuée.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function CollapsibleNavGroup({
@@ -170,11 +257,13 @@ function DepartementsNav({
   const sessionPermissions =
     (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
   const permissions = userPermissions.length > 0 ? userPermissions : sessionPermissions  
+  const pastoralRole = isPastoralRole(user)
+  const hasPermission = (code: string) => hasEffectivePermission(user, code, permissions)
   const canManageAll =
-    permissions.includes(PERMISSIONS.DEPARTEMENTS_UPDATE) ||
-    permissions.includes(PERMISSIONS.DEPARTEMENTS_CREATE)
+    hasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) ||
+    hasPermission(PERMISSIONS.DEPARTEMENTS_CREATE)
   const canSeeCatalog =
-    permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) && canAccessList
+    !pastoralRole && hasPermission(PERMISSIONS.DEPARTEMENTS_READ) && canAccessList
   const affectationsQuery = usePersonneAffectations(user?.personne.idPersonne)
   const ledIds = useMemo(
     () =>
@@ -190,7 +279,7 @@ function DepartementsNav({
   const catalog = canSeeCatalog
     ? (departementsQuery.data?.data ?? [])
     : ledDepartementQueries.flatMap((query) => (query.data ? [query.data] : []))
-  const departmentLinks: NavItem[] = catalog
+  const departmentLinks: NavItem[] = (pastoralRole ? [] : catalog)
     .filter((departement) => departement.actif)
     .filter((departement) => canManageAll || ledIds.has(departement.idDepartement))
     .map((departement) => ({
@@ -310,11 +399,13 @@ function FamillesNav({
   const sessionPermissions =
     (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
   const permissions = userPermissions.length > 0 ? userPermissions : sessionPermissions  
+  const pastoralRole = isPastoralRole(user)
+  const hasPermission = (code: string) => hasEffectivePermission(user, code, permissions)
   const canManageAll =
-    permissions.includes(PERMISSIONS.FAMILLES_UPDATE) ||
-    permissions.includes(PERMISSIONS.FAMILLES_CREATE)
+    hasPermission(PERMISSIONS.FAMILLES_UPDATE) ||
+    hasPermission(PERMISSIONS.FAMILLES_CREATE)
   const canSeeCatalog =
-    permissions.includes(PERMISSIONS.FAMILLES_READ) &&
+    !pastoralRole && hasPermission(PERMISSIONS.FAMILLES_READ) &&
     (canSeeAllUnits(user) || canManageAll)
   const affectationsQuery = usePersonneFamilles(user?.personne.idPersonne)
   const ledIds = useMemo(
@@ -331,7 +422,7 @@ function FamillesNav({
   const catalog = canSeeCatalog
     ? (famillesQuery.data?.data ?? [])
     : ledFamilleQueries.flatMap((query) => (query.data ? [query.data] : []))
-  const familleLinks: NavItem[] = catalog
+  const familleLinks: NavItem[] = (pastoralRole ? [] : catalog)
     .filter((famille) => famille.actif)
     .filter((famille) => canManageAll || ledIds.has(famille.idFamille))
     .map((famille) => ({
@@ -343,7 +434,7 @@ function FamillesNav({
     ? famillesQuery.isLoading
     : affectationsQuery.isLoading || ledFamilleQueries.some((query) => query.isLoading)
   const canAccessFamilyList =
-    canAccessList && (canSeeAllUnits(user) || canManageAll || ledIds.size > 0)
+    canAccessList && (pastoralRole || canSeeAllUnits(user) || canManageAll || ledIds.size > 0)
   const canOpenDgePage =
     canSeePilotageDge(user) && (canAccessSuivi || canAccessReports)
   const canOpenPage =
@@ -426,10 +517,12 @@ function FamillesNav({
 
 export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
   const location = useLocation()
-  const userPermissions = useCurrentUser()?.permissions ?? []
+  const user = useCurrentUser()
+  const userPermissions = user?.permissions ?? []
   const sessionPermissions =
     (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
   const permissions = userPermissions.length > 0 ? userPermissions : sessionPermissions  
+  const hasPermission = (code: string) => hasEffectivePermission(user, code, permissions)
   const { isScoped } = useAccessScope()
   const applicationPageAccess = useApplicationPageAccess()
   const routeGroupId = groupIdFromPath(location.pathname)
@@ -446,7 +539,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
 
   const canSee = (item: NavItem) => {
     if (isScoped && (item.to === '/' || item.to === '/personnes')) return false
-    if (item.permission && !permissions.includes(item.permission)) return false
+    if (item.permission && !hasPermission(item.permission)) return false
     const page = applicationPageFromPath(item.to)
     return page === null || applicationPageAccess.canView(page as ApplicationPageId)
   }
@@ -454,10 +547,23 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
   return (
     <nav aria-label="Navigation principale" className="flex flex-col gap-1">
       {navigation.map((entry) => {
+        if (isNavGroup(entry) && entry.id === 'familles-disciples') {
+          return (
+            <FamillesDisciplesNav
+              key={entry.id}
+              onNavigate={onNavigate}
+              collapsed={collapsed}
+              open={openGroupId === entry.id}
+              onToggle={toggleGroup}
+              canAccessList={hasPermission(PERMISSIONS.FAMILLES_READ)}
+            />
+          )
+        }
+
         if (isNavGroup(entry) && entry.id === 'departements') {
           const canAccessDepartmentRoutes =
-            permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) ||
-            permissions.includes(PERMISSIONS.ROLES_MANAGE)
+            hasPermission(PERMISSIONS.DEPARTEMENTS_READ) ||
+            hasPermission(PERMISSIONS.ROLES_MANAGE)
           return (
             <DepartementsNav
               key={entry.id}
@@ -480,9 +586,9 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
               collapsed={collapsed}
               open={openGroupId === entry.id}
               onToggle={toggleGroup}
-              canAccessList={permissions.includes(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles')}
-              canAccessSuivi={permissions.includes(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-suivi')}
-              canAccessReports={permissions.includes(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-rapports')}
+              canAccessList={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles')}
+              canAccessSuivi={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-suivi')}
+              canAccessReports={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-rapports')}
             />
           )
         }

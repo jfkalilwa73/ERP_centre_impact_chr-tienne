@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { Input } from '@/components/ui/Input'
 import { errorId } from '@/lib/form'
+import { clearLoginNotice, readLoginNotice } from '@/lib/loginNotice'
 import { useLogin } from './hooks'
 import { loginSchema, type LoginFormValues } from './loginSchema'
 
@@ -37,9 +38,29 @@ function Verset({ className }: { className?: string }) {
 
 export function LoginPage() {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
+  const [retryCountdown, setRetryCountdown] = useState(0)
+  const [accountNotice] = useState(readLoginNotice)
   const navigate = useNavigate()
   const location = useLocation()
   const loginMutation = useLogin()
+
+  useEffect(() => {
+    clearLoginNotice()
+  }, [])
+
+  useEffect(() => {
+    setRetryCountdown(loginMutation.error?.retryAfterSeconds ?? 0)
+  }, [loginMutation.error])
+
+  useEffect(() => {
+    if (retryCountdown <= 0) return
+
+    const timeout = window.setTimeout(() => {
+      setRetryCountdown((remaining) => Math.max(0, remaining - 1))
+    }, 1000)
+
+    return () => window.clearTimeout(timeout)
+  }, [retryCountdown])
 
   const {
     register,
@@ -53,6 +74,8 @@ export function LoginPage() {
   const redirectTo = (location.state as { from?: string } | null)?.from ?? '/'
 
   const onSubmit = handleSubmit((values) => {
+    if (retryCountdown > 0) return
+
     loginMutation.mutate(values, {
       onSuccess: () => navigate(redirectTo, { replace: true }),
     })
@@ -115,13 +138,13 @@ export function LoginPage() {
             </p>
 
             <form onSubmit={onSubmit} noValidate className="mt-7 flex flex-col gap-5">
-              {loginMutation.isError && (
+              {(loginMutation.isError || accountNotice) && (
                 <Alert
                   variant="error"
                   title="Connexion impossible"
                   className="border-red-300/40 bg-red-500/25 text-red-50 backdrop-blur-sm"
                 >
-                  {loginMutation.error.message}
+                  {loginMutation.error?.message ?? accountNotice}
                 </Alert>
               )}
 
@@ -195,9 +218,14 @@ export function LoginPage() {
                 variant="glass"
                 size="lg"
                 isLoading={loginMutation.isPending}
+                disabled={retryCountdown > 0}
                 className="mt-3 rounded-xl bg-white font-semibold text-brand-900 shadow-md shadow-brand-950/30 hover:bg-white focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-900"
               >
-                {loginMutation.isPending ? 'Connexion…' : 'Se connecter'}
+                {loginMutation.isPending
+                  ? 'Connexion…'
+                  : retryCountdown > 0
+                    ? `Réessayer dans ${String(Math.floor(retryCountdown / 60)).padStart(2, '0')}:${String(retryCountdown % 60).padStart(2, '0')}`
+                    : 'Se connecter'}
               </Button>
             </form>
 

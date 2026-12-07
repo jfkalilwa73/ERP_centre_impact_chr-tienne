@@ -39,7 +39,6 @@ describe("écran Familles d'impact", () => {
     await user.click(screen.getByRole('button', { name: 'Nouvelle famille' }))
     await user.type(screen.getByLabelText('Code'), 'ESPERANCE')
     await user.type(screen.getByLabelText('Nom'), 'Espérance')
-    await user.type(screen.getByLabelText('Zone'), 'Ouest')
     await user.click(screen.getByRole('button', { name: 'Créer la famille' }))
 
     await waitFor(() => expect(screen.getByText('ESPERANCE')).toBeTruthy())

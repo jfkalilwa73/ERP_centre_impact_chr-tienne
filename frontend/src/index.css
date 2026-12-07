@@ -166,6 +166,26 @@ html[data-theme='dark'] main a.text-brand-700:not(.bg-white):hover {
   color: #ede0f8;
 }
 
+html[data-theme='dark'] main .checklist-steps-toggle {
+  color: #e9d5ff;
+  text-decoration-color: #c084fc;
+}
+
+html[data-theme='dark'] main .checklist-steps-toggle:hover {
+  color: #ffffff;
+  text-decoration-color: #e9d5ff;
+}
+
+html:not([data-theme='dark']) main .checklist-steps-toggle {
+  color: #4c1d95;
+  text-decoration-color: #7c3aed;
+}
+
+html:not([data-theme='dark']) main .checklist-steps-toggle:hover {
+  color: #320160;
+  text-decoration-color: #320160;
+}
+
 html[data-theme='dark'] main button.bg-brand-600,
 html[data-theme='dark'] main a.bg-brand-600 {
   background-color: #6e2dae;
@@ -703,4 +723,16 @@ html:not([data-theme='dark']) .bg-emerald-50 {
 
 .carte-osm-choix .maplibregl-canvas {
   cursor: crosshair;
+}
+
+.planning-family-name {
+  color: #3c0173;
+}
+
+html[data-theme='dark'] .planning-week-selected {
+  background-color: rgb(80 16 128 / 28%);
+}
+
+html[data-theme='dark'] .planning-family-name {
+  color: #d9c1f0;
 }

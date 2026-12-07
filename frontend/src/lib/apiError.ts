@@ -7,6 +7,7 @@ export class ApiError extends Error {
   readonly code: string
   readonly details: unknown[]
   readonly requestId?: string
+  readonly retryAfterSeconds?: number
 
   constructor(params: {
     status: number
@@ -14,6 +15,7 @@ export class ApiError extends Error {
     message: string
     details?: unknown[]
     requestId?: string
+    retryAfterSeconds?: number
   }) {
     super(params.message)
     this.name = 'ApiError'
@@ -21,6 +23,7 @@ export class ApiError extends Error {
     this.code = params.code
     this.details = params.details ?? []
     this.requestId = params.requestId
+    this.retryAfterSeconds = params.retryAfterSeconds
   }
 
   get isNetworkError() {
@@ -38,6 +41,7 @@ const genericMessages: Record<number, string> = {
   404: 'Ressource introuvable.',
   409: "Cette opération entre en conflit avec l'état actuel des données.",
   422: 'Les données saisies ne sont pas conformes.',
+  429: 'Trop de tentatives. Réessayez après la pause indiquée.',
   500: 'Une erreur interne est survenue. Réessayez plus tard.',
 }
 
@@ -55,14 +59,24 @@ export function toApiError(error: unknown): ApiError {
       })
     }
 
-    const body = response.data as Partial<ErrorResponse> | undefined
+    const body = response.data as (Partial<ErrorResponse> & { retryAfterSeconds?: number }) | undefined
+    const headerRetryAfter = Number(response.headers['retry-after'])
+    const retryAfterSeconds = Number.isFinite(body?.retryAfterSeconds)
+      ? body?.retryAfterSeconds
+      : Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
+        ? headerRetryAfter
+        : undefined
 
     return new ApiError({
       status: body?.status ?? response.status,
       code: body?.code ?? 'HTTP_ERROR',
-      message: body?.message ?? genericMessages[response.status] ?? 'Une erreur est survenue.',
+      message:
+        response.status === 429 && !body?.code
+          ? genericMessages[429]
+          : body?.message ?? genericMessages[response.status] ?? 'Une erreur est survenue.',
       details: body?.details,
       requestId: body?.requestId,
+      retryAfterSeconds,
     })
   }
 

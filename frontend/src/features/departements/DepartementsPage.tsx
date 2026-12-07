@@ -7,7 +7,7 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { useAccessScope } from '@/features/auth/accessScope'
 import { applicationPageFromPath, useApplicationPageAccess } from '@/features/auth/applicationPageAccess'
-import { canSeePilotageDge, isMembreDge } from '@/features/auth/orgRoles'
+import { canSeePilotageDge, isMembreDge, isPastoralRole } from '@/features/auth/orgRoles'
 import { useComptes } from '@/features/comptes/hooks'
 import {
   createDemandeCompte,
@@ -76,10 +76,12 @@ export function DepartementsPage() {
   const [demandeMessage, setDemandeMessage] = useState<string>()
   const [formSiteError, setFormSiteError] = useState<string>()
 
-  const canCreate = useHasPermission(PERMISSIONS.DEPARTEMENTS_CREATE) || useHasPermission(PERMISSIONS.ROLES_MANAGE)
-  const canUpdate = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE)
-  const canDelete = useHasPermission(PERMISSIONS.DEPARTEMENTS_DELETE)
   const user = useCurrentUser()
+  const pastoralRole = isPastoralRole(user)
+  const pastoralCanManagePage = pastoralRole && vue === 'tableau'
+  const canCreate = useHasPermission(PERMISSIONS.DEPARTEMENTS_CREATE) || useHasPermission(PERMISSIONS.ROLES_MANAGE) || pastoralCanManagePage
+  const canUpdate = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) || pastoralCanManagePage
+  const canDelete = useHasPermission(PERMISSIONS.DEPARTEMENTS_DELETE) || pastoralCanManagePage
   const { isScoped, ledDepartementIds } = useAccessScope()
   const departementAffectationsQuery = usePersonneAffectations(user?.personne.idPersonne)
   const isDge = isMembreDge(user)
@@ -476,12 +478,16 @@ export function DepartementsPage() {
                     <tr key={departement.idDepartement} className="border-b border-slate-100 last:border-0">
                       <td className="px-4 py-3 font-mono text-xs text-slate-600">{departement.code}</td>
                       <td className="px-4 py-3">
-                        <Link
-                          to={`/departements/${departement.idDepartement}`}
-                          className="font-medium text-slate-900 hover:text-brand-700"
-                        >
-                          {departement.nom}
-                        </Link>
+                        {pastoralRole ? (
+                          <span className="font-medium text-slate-900">{departement.nom}</span>
+                        ) : (
+                          <Link
+                            to={`/departements/${departement.idDepartement}`}
+                            className="font-medium text-slate-900 hover:text-brand-700"
+                          >
+                            {departement.nom}
+                          </Link>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-600">
                         {superviseur ? personneName(superviseur) : '—'}
