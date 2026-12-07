@@ -13,7 +13,7 @@ import { CarteOsm } from './CarteOsm'
 import { RechercheLieu } from './RechercheLieu'
 import { emptyFamilleForm, familleSchema, valuesFromFamille, type FamilleFormValues } from './schema'
 
-type PersonneOption = { idPersonne: string; prenom: string; nom: string }
+type PersonneOption = { idPersonne: string; prenom: string; postnom?: string; nom: string }
 
 type FamilleFormDialogProps = {
   open: boolean
@@ -141,24 +141,13 @@ export function FamilleFormDialog({
             </div>
           </FormField>
 
-          <FormField id="famille-zone" label="Zone" error={errors.zone?.message}>
-            <Input
-              id="famille-zone"
-              autoComplete="off"
-              placeholder="Nord"
-              hasError={Boolean(errors.zone)}
-              aria-describedby={errors.zone ? errorId('famille-zone') : undefined}
-              {...register('zone')}
-            />
-          </FormField>
-
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField id="famille-responsable" label="Responsable" error={errors.responsableId?.message}>
               <Select id="famille-responsable" {...register('responsableId')}>
                 <option value="">Aucun</option>
                 {personnes.map((personne) => (
                   <option key={personne.idPersonne} value={personne.idPersonne}>
-                    {personne.prenom} {personne.nom}
+                    {[personne.prenom, personne.postnom, personne.nom].filter(Boolean).join(' ')}
                   </option>
                 ))}
               </Select>
@@ -168,7 +157,7 @@ export function FamilleFormDialog({
                 <option value="">Aucun</option>
                 {personnes.map((personne) => (
                   <option key={personne.idPersonne} value={personne.idPersonne}>
-                    {personne.prenom} {personne.nom}
+                    {[personne.prenom, personne.postnom, personne.nom].filter(Boolean).join(' ')}
                   </option>
                 ))}
               </Select>

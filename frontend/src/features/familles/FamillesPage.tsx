@@ -7,7 +7,7 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { useAccessScope } from '@/features/auth/accessScope'
 import { applicationPageFromPath, useApplicationPageAccess } from '@/features/auth/applicationPageAccess'
-import { canSeePilotageDge, isMembreDge } from '@/features/auth/orgRoles'
+import { canSeePilotageDge, isMembreDge, isPastoralRole } from '@/features/auth/orgRoles'
 import { DepartementBanner } from '@/features/departements/banner'
 import { DgeRapportsPanel, DgeSuiviPanel } from '@/features/departements/DgeSuiviPanel'
 import { TableLoading } from '@/features/departements/loading'
@@ -41,7 +41,7 @@ function formatDate(value: string) {
 }
 
 function personneName(personne: Personne) {
-  return `${personne.prenom} ${personne.nom}`
+  return [personne.prenom, personne.postnom, personne.nom].filter(Boolean).join(' ')
 }
 
 export function FamillesPage() {
@@ -62,10 +62,12 @@ export function FamillesPage() {
   const [superviseurFamille, setSuperviseurFamille] = useState<FamilleImpact | null>(null)
   const [chefSearch, setChefSearch] = useState('')
 
-  const canCreate = useHasPermission(PERMISSIONS.FAMILLES_CREATE)
-  const canUpdate = useHasPermission(PERMISSIONS.FAMILLES_UPDATE)
-  const canDelete = useHasPermission(PERMISSIONS.FAMILLES_DELETE)
   const user = useCurrentUser()
+  const pastoralRole = isPastoralRole(user)
+  const pastoralCanManagePage = pastoralRole && vue === 'tableau'
+  const canCreate = useHasPermission(PERMISSIONS.FAMILLES_CREATE) || pastoralCanManagePage
+  const canUpdate = useHasPermission(PERMISSIONS.FAMILLES_UPDATE) || pastoralCanManagePage
+  const canDelete = useHasPermission(PERMISSIONS.FAMILLES_DELETE) || pastoralCanManagePage
   const { isScoped, isLoading: scopeLoading, ledFamilleIds } = useAccessScope()
   const isDge = isMembreDge(user)
   const voitPilotage = canSeePilotageDge(user)
@@ -369,12 +371,16 @@ export function FamillesPage() {
                         <tr key={famille.idFamille} className="border-b border-slate-100 last:border-0">
                           <td className="px-4 py-3 font-mono text-xs text-slate-600">{famille.code}</td>
                           <td className="px-4 py-3">
-                            <Link
-                              to={`/familles/${famille.idFamille}`}
-                              className="font-medium text-slate-900 hover:text-brand-700"
-                            >
-                              {famille.nom}
-                            </Link>
+                            {pastoralRole ? (
+                              <span className="font-medium text-slate-900">{famille.nom}</span>
+                            ) : (
+                              <Link
+                                to={`/familles/${famille.idFamille}`}
+                                className="font-medium text-slate-900 hover:text-brand-700"
+                              >
+                                {famille.nom}
+                              </Link>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-slate-600">
                             {superviseur ? personneName(superviseur) : '—'}

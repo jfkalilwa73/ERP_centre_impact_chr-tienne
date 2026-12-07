@@ -19,7 +19,7 @@ export type NavItem = {
   to: string
   label: string
   icon: LucideIcon
-  permission?: PermissionCode
+  permission?: PermissionCode | PermissionCode[]
   /** Match exact du chemin, pour ne pas activer le parent d'une fiche. */
   end?: boolean
   /** Module prévu au contrat, écran pas encore livré. */
@@ -77,15 +77,25 @@ export const navigation: NavEntry[] = [
     icon: Settings,
     children: [
       { to: '/comptes', label: 'Comptes', icon: KeyRound, permission: PERMISSIONS.COMPTES_READ },
-      { to: '/sites', label: 'Sites', icon: MapPin, permission: PERMISSIONS.ROLES_MANAGE },
-      { to: '/roles', label: 'Rôles', icon: Shield, permission: PERMISSIONS.ROLES_MANAGE },
+      { to: '/sites', label: 'Sites', icon: MapPin, permission: PERMISSIONS.SITES_READ },
+      {
+        to: '/roles',
+        label: 'Rôles',
+        icon: Shield,
+        permission: [PERMISSIONS.ROLES_READ, PERMISSIONS.ROLES_MANAGE],
+      },
       {
         to: '/permissions',
         label: 'Permissions',
         icon: ShieldCheck,
-        permission: PERMISSIONS.ROLES_MANAGE,
+        permission: [PERMISSIONS.ROLES_READ, PERMISSIONS.ROLES_MANAGE],
       },
-      { to: '/audit', label: 'Audit', icon: ScrollText, permission: PERMISSIONS.ROLES_MANAGE },
+      {
+        to: '/audit',
+        label: 'Audit',
+        icon: ScrollText,
+        permission: [PERMISSIONS.AUDIT_READ, PERMISSIONS.ROLES_MANAGE],
+      },
     ],
   },
 ]

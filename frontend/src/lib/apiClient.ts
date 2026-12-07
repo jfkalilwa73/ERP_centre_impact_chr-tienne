@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
 import { toApiError } from './apiError'
+import { storeLoginNotice } from './loginNotice'
 
 const LOGIN_PATH = '/auth/login'
 
@@ -14,6 +15,17 @@ export const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
+  // FormData : laisser le navigateur poser multipart + boundary
+  // (sinon le Content-Type JSON par défaut fait échouer l'upload photo).
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    const headers = config.headers as { delete?: (name: string) => void } & Record<string, unknown>
+    if (typeof headers.delete === 'function') {
+      headers.delete('Content-Type')
+    } else {
+      delete headers['Content-Type']
+    }
+  }
+
   const token = useAuthStore.getState().accessToken
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
@@ -27,7 +39,13 @@ api.interceptors.response.use(
     const apiError = toApiError(error)
     const isLoginAttempt = axios.isAxiosError(error) && error.config?.url === LOGIN_PATH
 
-    if (apiError.status === 401 && !isLoginAttempt) {
+    const accountAccessRevoked =
+      apiError.code === 'ACCOUNT_SUSPENDED' || apiError.code === 'ACCOUNT_DISABLED'
+
+    if ((apiError.status === 401 && !isLoginAttempt) || accountAccessRevoked) {
+      if (accountAccessRevoked && !isLoginAttempt) {
+        storeLoginNotice(apiError.message)
+      }
       useAuthStore.getState().closeSession()
     }
 

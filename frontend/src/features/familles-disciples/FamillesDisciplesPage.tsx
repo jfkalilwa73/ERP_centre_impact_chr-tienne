@@ -115,6 +115,11 @@ export function FamillesDisciplesPage() {
           {query.error.message}
         </Alert>
       )}
+      {(query.data?.modeSimulation || familleTableau?.modeSimulation) && (
+        <Alert variant="info" title="Données de démonstration">
+          Les familles affichées viennent du mode simulation. Les changements ne sont pas enregistrés dans la base AOC.
+        </Alert>
+      )}
       {familleQuery.isError && !familleTableau && (
         <Alert variant="error" title="Impossible de charger cette famille">
           {familleQuery.error.message}

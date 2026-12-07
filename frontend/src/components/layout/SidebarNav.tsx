@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown, Heart, Layers } from 'lucide-react'
 import { cn } from '@/lib/cn'
-import { canSeeAllUnits, canSeePilotageDge } from '@/features/auth/orgRoles'
+import { canSeeAllUnits, canSeePilotageDge, hasEffectivePermission, isPastoralRole } from '@/features/auth/orgRoles'
 import { applicationPageFromPath, useApplicationPageAccess } from '@/features/auth/applicationPageAccess'
 import { PERMISSIONS } from '@/lib/permissions'
 import type { ApplicationPageId } from '@/features/auth/unitPageAccess'
@@ -170,11 +170,13 @@ function DepartementsNav({
   const sessionPermissions =
     (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
   const permissions = userPermissions.length > 0 ? userPermissions : sessionPermissions  
+  const pastoralRole = isPastoralRole(user)
+  const hasPermission = (code: string) => hasEffectivePermission(user, code, permissions)
   const canManageAll =
-    permissions.includes(PERMISSIONS.DEPARTEMENTS_UPDATE) ||
-    permissions.includes(PERMISSIONS.DEPARTEMENTS_CREATE)
+    hasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) ||
+    hasPermission(PERMISSIONS.DEPARTEMENTS_CREATE)
   const canSeeCatalog =
-    permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) && canAccessList
+    !pastoralRole && hasPermission(PERMISSIONS.DEPARTEMENTS_READ) && canAccessList
   const affectationsQuery = usePersonneAffectations(user?.personne.idPersonne)
   const ledIds = useMemo(
     () =>
@@ -190,7 +192,7 @@ function DepartementsNav({
   const catalog = canSeeCatalog
     ? (departementsQuery.data?.data ?? [])
     : ledDepartementQueries.flatMap((query) => (query.data ? [query.data] : []))
-  const departmentLinks: NavItem[] = catalog
+  const departmentLinks: NavItem[] = (pastoralRole ? [] : catalog)
     .filter((departement) => departement.actif)
     .filter((departement) => canManageAll || ledIds.has(departement.idDepartement))
     .map((departement) => ({
@@ -310,11 +312,13 @@ function FamillesNav({
   const sessionPermissions =
     (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
   const permissions = userPermissions.length > 0 ? userPermissions : sessionPermissions  
+  const pastoralRole = isPastoralRole(user)
+  const hasPermission = (code: string) => hasEffectivePermission(user, code, permissions)
   const canManageAll =
-    permissions.includes(PERMISSIONS.FAMILLES_UPDATE) ||
-    permissions.includes(PERMISSIONS.FAMILLES_CREATE)
+    hasPermission(PERMISSIONS.FAMILLES_UPDATE) ||
+    hasPermission(PERMISSIONS.FAMILLES_CREATE)
   const canSeeCatalog =
-    permissions.includes(PERMISSIONS.FAMILLES_READ) &&
+    !pastoralRole && hasPermission(PERMISSIONS.FAMILLES_READ) &&
     (canSeeAllUnits(user) || canManageAll)
   const affectationsQuery = usePersonneFamilles(user?.personne.idPersonne)
   const ledIds = useMemo(
@@ -331,7 +335,7 @@ function FamillesNav({
   const catalog = canSeeCatalog
     ? (famillesQuery.data?.data ?? [])
     : ledFamilleQueries.flatMap((query) => (query.data ? [query.data] : []))
-  const familleLinks: NavItem[] = catalog
+  const familleLinks: NavItem[] = (pastoralRole ? [] : catalog)
     .filter((famille) => famille.actif)
     .filter((famille) => canManageAll || ledIds.has(famille.idFamille))
     .map((famille) => ({
@@ -343,7 +347,7 @@ function FamillesNav({
     ? famillesQuery.isLoading
     : affectationsQuery.isLoading || ledFamilleQueries.some((query) => query.isLoading)
   const canAccessFamilyList =
-    canAccessList && (canSeeAllUnits(user) || canManageAll || ledIds.size > 0)
+    canAccessList && (pastoralRole || canSeeAllUnits(user) || canManageAll || ledIds.size > 0)
   const canOpenDgePage =
     canSeePilotageDge(user) && (canAccessSuivi || canAccessReports)
   const canOpenPage =
@@ -426,10 +430,12 @@ function FamillesNav({
 
 export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
   const location = useLocation()
-  const userPermissions = useCurrentUser()?.permissions ?? []
+  const user = useCurrentUser()
+  const userPermissions = user?.permissions ?? []
   const sessionPermissions =
     (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
   const permissions = userPermissions.length > 0 ? userPermissions : sessionPermissions  
+  const hasPermission = (code: string) => hasEffectivePermission(user, code, permissions)
   const { isScoped } = useAccessScope()
   const applicationPageAccess = useApplicationPageAccess()
   const routeGroupId = groupIdFromPath(location.pathname)
@@ -446,7 +452,12 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
 
   const canSee = (item: NavItem) => {
     if (isScoped && (item.to === '/' || item.to === '/personnes')) return false
-    if (item.permission && !permissions.includes(item.permission)) return false
+    const requiredPermissions = item.permission
+      ? Array.isArray(item.permission)
+        ? item.permission
+        : [item.permission]
+      : []
+    if (requiredPermissions.length > 0 && !requiredPermissions.some(hasPermission)) return false
     const page = applicationPageFromPath(item.to)
     return page === null || applicationPageAccess.canView(page as ApplicationPageId)
   }
@@ -456,8 +467,8 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
       {navigation.map((entry) => {
         if (isNavGroup(entry) && entry.id === 'departements') {
           const canAccessDepartmentRoutes =
-            permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) ||
-            permissions.includes(PERMISSIONS.ROLES_MANAGE)
+            hasPermission(PERMISSIONS.DEPARTEMENTS_READ) ||
+            hasPermission(PERMISSIONS.ROLES_MANAGE)
           return (
             <DepartementsNav
               key={entry.id}
@@ -480,9 +491,9 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
               collapsed={collapsed}
               open={openGroupId === entry.id}
               onToggle={toggleGroup}
-              canAccessList={permissions.includes(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles')}
-              canAccessSuivi={permissions.includes(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-suivi')}
-              canAccessReports={permissions.includes(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-rapports')}
+              canAccessList={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles')}
+              canAccessSuivi={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-suivi')}
+              canAccessReports={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-rapports')}
             />
           )
         }

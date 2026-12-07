@@ -27,6 +27,7 @@ import { PilotageDgeRoute } from './PilotageDgeRoute'
 import { SitesPage } from '@/features/sites/SitesPage'  
 import { AppPageAccessRoute } from './AppPageAccessRoute'
 import { FamilleDiscipleDetailPage, FamillesDisciplesPage } from '@/features/familles-disciples/FamillesDisciplesPage'
+import { PastoralDashboardOnlyRoute } from './PastoralDashboardOnlyRoute'
 
 export function AppRoutes() {
   return (
@@ -76,13 +77,15 @@ export function AppRoutes() {
             </Route>
             <Route element={<PermissionRoute permission={PERMISSIONS.FAMILLES_READ} />}>
               <Route path="familles-disciples" element={<FamillesDisciplesPage />} />
-              <Route path="familles-disciples/:familleDiscipleId" element={<FamilleDiscipleDetailPage />} />
+              <Route element={<PastoralDashboardOnlyRoute />}>
+                <Route path="familles-disciples/:familleDiscipleId" element={<FamilleDiscipleDetailPage />} />
+              </Route>
             </Route>
             <Route element={<FamilleAccessRoute />}>
               <Route path="familles/:familleId" element={<FamilleDetailPage />} />
             </Route>
 
-            <Route element={<PermissionRoute permission={PERMISSIONS.ROLES_MANAGE} />}>
+            <Route element={<PermissionRoute permission={PERMISSIONS.SITES_READ} />}>
               <Route path="sites" element={<SitesPage />} />
             </Route>
 

@@ -1,17 +1,4 @@
 import { api } from '@/lib/apiClient'
-import { ApiError } from '@/lib/apiError'
-import {
-  admettreNouveauVenuSimule,
-  enregistrerChecklistSimulee,
-  enregistrerSuiviSimule,
-  listerFamillesSimulees,
-  obtenirChecklistSimulee,
-  obtenirFamillePersonneSimulee,
-  obtenirFamilleSimulee,
-  obtenirSuiviSimule,
-  modifierStatutMembreFamilleSimulee,
-  retirerMembreFamilleSimulee,
-} from './simulation'
 
 export type CompositionFamilleDisciple = {
   idComposition: string
@@ -93,59 +80,30 @@ export type ChecklistPreparationCulte = {
   modeSimulation?: boolean
 }
 
-function estRouteAbsente(error: unknown) {
-  return error instanceof ApiError && error.status === 404
-}
-
 export async function listFamillesDisciples(): Promise<FamillesDisciplesPage> {
-  try {
-    const { data } = await api.get<FamillesDisciplesPage>('/familles-disciples')
-    return data
-  } catch (error) {
-    if (estRouteAbsente(error)) return listerFamillesSimulees()
-    throw error
-  }
+  const { data } = await api.get<FamillesDisciplesPage>('/familles-disciples')
+  return data
 }
 
 export async function getFamilleDisciple(id: string): Promise<FamilleDisciple> {
-  try {
-    const { data } = await api.get<FamilleDisciple>(`/familles-disciples/${id}`)
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    const simulee = obtenirFamilleSimulee(id)
-    if (simulee) return simulee
-    throw error
-  }
+  const { data } = await api.get<FamilleDisciple>(`/familles-disciples/${id}`)
+  return data
 }
 
 export async function admettreNouveauVenu(
   familleId: string,
   payload: { idPersonne: string; dateAccueil: string; nouveauVenu?: boolean; prenom?: string; nom?: string },
 ) {
-  try {
-    const { data } = await api.post<CompositionFamilleDisciple>(
-      `/familles-disciples/${familleId}/membres`,
-      { idPersonne: payload.idPersonne, dateAccueil: payload.dateAccueil, nouveauVenu: payload.nouveauVenu ?? true },
-    )
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    const simule = admettreNouveauVenuSimule(familleId, payload)
-    if (simule) return simule
-    throw error
-  }
+  const { data } = await api.post<CompositionFamilleDisciple>(
+    `/familles-disciples/${familleId}/membres`,
+    { idPersonne: payload.idPersonne, dateAccueil: payload.dateAccueil, nouveauVenu: payload.nouveauVenu ?? true },
+  )
+  return data
 }
 
 export async function retirerMembreFamille(familleId: string, compositionId: string) {
-  try {
-    await api.delete(`/familles-disciples/${familleId}/membres/${compositionId}`)
-    return true
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    if (retirerMembreFamilleSimulee(familleId, compositionId)) return true
-    throw error
-  }
+  await api.delete(`/familles-disciples/${familleId}/membres/${compositionId}`)
+  return true
 }
 
 export async function modifierStatutMembreFamille(
@@ -153,89 +111,57 @@ export async function modifierStatutMembreFamille(
   compositionId: string,
   payload: { nouveauVenu: boolean; actif: boolean },
 ) {
-  try {
-    const { data } = await api.patch<CompositionFamilleDisciple>(
-      `/familles-disciples/${familleId}/membres/${compositionId}`,
-      payload,
-    )
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    const simule = modifierStatutMembreFamilleSimulee(familleId, compositionId, payload)
-    if (simule) return simule
-    throw error
-  }
+  const { data } = await api.patch<CompositionFamilleDisciple>(
+    `/familles-disciples/${familleId}/membres/${compositionId}`,
+    payload,
+  )
+  return data
 }
 
 export async function getFamilleDiscipleDePersonne(personneId: string) {
-  try {
-    const { data } = await api.get<PersonneFamilleDisciple | null>(
-      `/personnes/${personneId}/famille-disciple`,
-    )
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    return obtenirFamillePersonneSimulee(personneId)
-  }
+  const { data } = await api.get<PersonneFamilleDisciple | null>(
+    `/personnes/${personneId}/famille-disciple`,
+  )
+  return data
 }
 
 export async function getSuiviPresenceCulte(
   familleId: string,
   params: { dateCulte: string; typeCulte: TypeCulte },
 ): Promise<SuiviPresenceCulte> {
-  try {
-    const { data } = await api.get<SuiviPresenceCulte>(
-      `/familles-disciples/${familleId}/presences`,
-      { params },
-    )
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    return obtenirSuiviSimule(familleId, params)
-  }
+  const { data } = await api.get<SuiviPresenceCulte>(
+    `/familles-disciples/${familleId}/presences`,
+    { params },
+  )
+  return data
 }
 
 export async function enregistrerSuiviPresenceCulte(
   familleId: string,
   payload: SuiviPresenceCulte,
 ): Promise<SuiviPresenceCulte> {
-  try {
-    const { data } = await api.put<SuiviPresenceCulte>(
-      `/familles-disciples/${familleId}/presences`,
-      payload,
-    )
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    return enregistrerSuiviSimule(familleId, payload)
-  }
+  const { data } = await api.put<SuiviPresenceCulte>(
+    `/familles-disciples/${familleId}/presences`,
+    payload,
+  )
+  return data
 }
 
 export async function getChecklistPreparationCulte(familleId: string, dateCulte: string) {
-  try {
-    const { data } = await api.get<ChecklistPreparationCulte>(
-      `/familles-disciples/${familleId}/checklist-culte`,
-      { params: { dateCulte } },
-    )
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    return obtenirChecklistSimulee(familleId, dateCulte)
-  }
+  const { data } = await api.get<ChecklistPreparationCulte>(
+    `/familles-disciples/${familleId}/checklist-culte`,
+    { params: { dateCulte } },
+  )
+  return data
 }
 
 export async function enregistrerChecklistPreparationCulte(
   familleId: string,
   payload: ChecklistPreparationCulte,
 ) {
-  try {
-    const { data } = await api.put<ChecklistPreparationCulte>(
-      `/familles-disciples/${familleId}/checklist-culte`,
-      payload,
-    )
-    return data
-  } catch (error) {
-    if (!estRouteAbsente(error)) throw error
-    return enregistrerChecklistSimulee(familleId, payload)
-  }
+  const { data } = await api.put<ChecklistPreparationCulte>(
+    `/familles-disciples/${familleId}/checklist-culte`,
+    payload,
+  )
+  return data
 }

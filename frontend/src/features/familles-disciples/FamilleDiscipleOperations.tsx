@@ -12,6 +12,8 @@ import { Select } from '@/components/ui/Select'
 import { useFamilles } from '@/features/familles/hooks'
 import { usePersonnes, usePersonnesFamilles } from '@/features/personnes/hooks'
 import { useDepartements } from '@/features/departements/hooks'
+import { isPastoralRole } from '@/features/auth/orgRoles'
+import { useCurrentUser } from '@/stores/authStore'
 import type { Personne } from '@/types'
 import {
   admettreNouveauVenu,
@@ -1071,6 +1073,7 @@ export function FamilleDiscipleOperations({
 }
 
 export function FamilleDisciplePersonneCard({ personneId }: { personneId: string }) {
+  const pastoralRole = isPastoralRole(useCurrentUser())
   const query = useQuery({
     queryKey: ['personnes', 'famille-disciple', personneId],
     queryFn: () => getFamilleDiscipleDePersonne(personneId),
@@ -1087,7 +1090,11 @@ export function FamilleDisciplePersonneCard({ personneId }: { personneId: string
             {query.data.nouveauVenu && <p className="mt-1 text-xs text-emerald-700">Nouveau venu accueilli le {query.data.dateAccueil}</p>}
             {query.data.modeSimulation && <p className="mt-1 text-xs font-medium text-sky-700">Donnée de démonstration · non enregistrée</p>}
           </div>
-          <Link className="text-sm font-semibold text-brand-700 hover:underline" to={`/familles-disciples/${query.data.idFamilleDisciple}`}>Ouvrir la famille</Link>
+          {!pastoralRole && (
+            <Link className="text-sm font-semibold text-brand-700 hover:underline" to={`/familles-disciples/${query.data.idFamilleDisciple}`}>
+              Ouvrir la famille
+            </Link>
+          )}
         </div>
       )}
       {query.isSuccess && !query.data && <p className="mt-2 text-sm text-slate-600">Aucune famille d’accueil enregistrée pour cette personne.</p>}

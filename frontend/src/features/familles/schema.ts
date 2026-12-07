@@ -12,11 +12,6 @@ export const familleSchema = z.object({
     .trim()
     .min(1, 'Le nom est obligatoire.')
     .max(100, 'Le nom ne peut pas dépasser 100 caractères.'),
-  zone: z
-    .string()
-    .trim()
-    .min(1, 'La zone est obligatoire.')
-    .max(100, 'La zone ne peut pas dépasser 100 caractères.'),
   latitude: z.number().gte(-90).lte(90).nullable(),
   longitude: z.number().gte(-180).lte(180).nullable(),
   mission: z.string(),
@@ -43,7 +38,6 @@ export type FamilleFormValues = z.input<typeof familleSchema>
 export const emptyFamilleForm: FamilleFormValues = {
   code: '',
   nom: '',
-  zone: '',
   latitude: null,
   longitude: null,
   mission: '',
@@ -70,7 +64,6 @@ export function toFamilleCreate(values: FamilleFormValues): FamilleImpactCreate 
   return {
     code: values.code.trim(),
     nom: values.nom.trim(),
-    zone: values.zone.trim(),
     latitude: arrondirCoordonnee(values.latitude),
     longitude: arrondirCoordonnee(values.longitude),
     description: optionalText(values.mission),
@@ -92,7 +85,6 @@ export function valuesFromFamille(famille: FamilleImpact): FamilleFormValues {
   return {
     code: famille.code,
     nom: famille.nom,
-    zone: famille.zone ?? '',
     latitude: famille.latitude ?? null,
     longitude: famille.longitude ?? null,
     mission: famille.description ?? '',
@@ -106,6 +98,6 @@ export function valuesFromFamille(famille: FamilleImpact): FamilleFormValues {
   }
 }
 
-export function familleLabel(famille: Pick<FamilleImpact, 'nom' | 'zone'>) {
-  return famille.zone ? `${famille.nom} (${famille.zone})` : famille.nom
+export function familleLabel(famille: Pick<FamilleImpact, 'nom'>) {
+  return famille.nom
 }

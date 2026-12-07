@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { hasEffectivePermission } from '@/features/auth/orgRoles'
 import type { CurrentUser, LoginResponse } from '@/types'
 
 type SessionProfil = {
@@ -96,7 +97,7 @@ export const useSessionProfil = () => useAuthStore((state) => state.profil)
 export function useHasPermission(code: string): boolean {
   return useAuthStore((state) => {
     const fromUser = state.user?.permissions
-    if (fromUser && fromUser.length > 0) return fromUser.includes(code)
-    return state.profil?.permissions?.includes(code) ?? false
+    const fallback = fromUser && fromUser.length > 0 ? fromUser : state.profil?.permissions ?? []
+    return hasEffectivePermission(state.user, code, fallback)
   })
 }

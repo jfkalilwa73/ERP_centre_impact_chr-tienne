@@ -15,7 +15,6 @@ describe('suivi sprint 1', () => {
 
   it('reprend les liens déjà saisis sur la fiche', () => {
     expect(LIEN_VERS_RELATION.Conjoint).toBe('conjoint')
-    expect(LIEN_VERS_RELATION['Frère']).toBe('frere_soeur')
-    expect(LIEN_VERS_RELATION['Sœur']).toBe('frere_soeur')
+    expect(LIEN_VERS_RELATION['Frère ou sœur']).toBe('frere_soeur')
   })
 })

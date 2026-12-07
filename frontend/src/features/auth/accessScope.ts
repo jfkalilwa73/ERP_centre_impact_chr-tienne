@@ -11,6 +11,7 @@ import {
 } from '@/features/familles/roles'
 import { usePersonneAffectations, usePersonneFamilles } from '@/features/personnes/hooks'
 import { hasWideAccess } from '@/lib/permissions'
+import { isPastoralRole } from './orgRoles'
 import { useCurrentUser } from '@/stores/authStore'
 
 /** Périmètre d'un chef ou d'un superviseur : uniquement les unités affectées.
@@ -18,7 +19,7 @@ import { useCurrentUser } from '@/stores/authStore'
 export function useAccessScope() {
   const user = useCurrentUser()
   const permissions = user?.permissions ?? []
-  const wide = hasWideAccess(permissions)
+  const wide = isPastoralRole(user) || hasWideAccess(permissions)
   const departementsQuery = usePersonneAffectations(user?.personne.idPersonne)
   const famillesQuery = usePersonneFamilles(user?.personne.idPersonne)
 

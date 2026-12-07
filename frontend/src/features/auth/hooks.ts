@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { startPilotageSync } from '@/features/pilotage/sync'
 import { useAuthStore, useIsAuthenticated } from '@/stores/authStore'
 import type { ApiError } from '@/lib/apiError'
+import { storeLoginNotice } from '@/lib/loginNotice'
 import type { LoginRequest, LoginResponse } from '@/types'
 import { getCurrentUser, login, logout } from './api'
 
@@ -54,6 +55,11 @@ export function useSyncCurrentUser() {
   useEffect(() => {
     if (!query.data) return
     if (query.data.compte.statut !== 'actif') {
+      storeLoginNotice(
+        query.data.compte.statut === 'suspendu'
+          ? 'Votre compte est suspendu. Contactez l’administrateur pour rétablir l’accès.'
+          : 'Votre compte est désactivé. Contactez l’administrateur pour rétablir l’accès.',
+      )
       closeSession()
       return
     }
