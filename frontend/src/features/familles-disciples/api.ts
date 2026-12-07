@@ -5,8 +5,11 @@ export type CompositionFamilleDisciple = {
   idMembre: string
   idPersonne?: string
   numeroMembre?: string | null
+  telephone?: string | null
   prenom?: string | null
   nom?: string | null
+  commentaireIntegration?: string | null
+  adhesionConfirmee?: boolean
   nouveauVenu?: boolean
   dateAccueil?: string | null
   departementOrigineId: string
@@ -87,6 +90,11 @@ export async function listFamillesDisciples(): Promise<FamillesDisciplesPage> {
 
 export async function getFamilleDisciple(id: string): Promise<FamilleDisciple> {
   const { data } = await api.get<FamilleDisciple>(`/familles-disciples/${id}`)
+  return data
+}
+
+export async function creerFamilleDisciple(input: { nom: string; periodeDebut: string }) {
+  const { data } = await api.post<FamilleDisciple>('/familles-disciples', input)
   return data
 }
 

@@ -15,8 +15,6 @@ describe('export PDF de la fiche', () => {
       famille: 'Bâtisseurs (Nord)',
       complement: {
         ...emptyFicheComplement,
-        statutCivil: 'marie',
-        competences: 'Accueil',
         liens: [{ idPersonne: seedPersonnes[1]!.idPersonne, lien: 'Conjoint', dateAjout: '2026-09-21T00:00:00Z' }],
       },
       personnes: seedPersonnes,

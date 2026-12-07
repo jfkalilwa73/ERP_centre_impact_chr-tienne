@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Pencil, Save, UserMinus, UserPlus, UsersRound } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, Pencil, Save, UserMinus, UserPlus, UsersRound, X } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
@@ -14,6 +14,8 @@ import { usePersonnes, usePersonnesFamilles } from '@/features/personnes/hooks'
 import { useDepartements } from '@/features/departements/hooks'
 import { isPastoralRole } from '@/features/auth/orgRoles'
 import { useCurrentUser } from '@/stores/authStore'
+import { syncAlertes } from '@/features/notifications/alertes'
+import { confirmerAdhesionNouveauIntegre, listerNouveauxIntegres, subscribeNouveauxIntegres, versionNouveauxIntegres } from './integrationNouveaux'
 import type { Personne } from '@/types'
 import {
   admettreNouveauVenu,
@@ -33,6 +35,8 @@ import {
   type TypeCulte,
   retirerMembreFamille,
 } from './api'
+import { estChecklistVerrouillee } from './checklistDeadline'
+import { getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, getProgrammationsVersion, setDateChecklistCulte, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
 
 const SERVICES_CULTE: { id: TypeCulte; label: string }[] = [
   { id: 'dimanche', label: 'Dimanche' },
@@ -105,7 +109,6 @@ function AdmissionNouveauVenuDialog({
   const [search, setSearch] = useState('')
   const [personneId, setPersonneId] = useState('')
   const [dateAccueil, setDateAccueil] = useState(dateLocale())
-  const [nouveauVenu, setNouveauVenu] = useState(true)
   const personnesQuery = usePersonnes({ page: 1, limit: 100 }, open)
   const personnes = personnesQuery.data?.data ?? [
     { idPersonne: 'simulation-personne-mireille', prenom: 'Mireille', nom: 'Kalala' },
@@ -118,7 +121,7 @@ function AdmissionNouveauVenuDialog({
       return admettreNouveauVenu(famille.idFamilleDisciple, {
         idPersonne: personneId,
         dateAccueil,
-        nouveauVenu,
+        nouveauVenu: false,
         prenom: personne?.prenom,
         nom: personne?.nom,
       })
@@ -128,7 +131,7 @@ function AdmissionNouveauVenuDialog({
       void queryClient.invalidateQueries({ queryKey: ['personnes', 'famille-disciple', personneId] })
       onOpenChange(false)
       setPersonneId('')
-      setNouveauVenu(true)
+      setSearch('')
     },
   })
   const dejaDansFamille = new Set(famille.compositions?.map((composition) => composition.idPersonne).filter(Boolean))
@@ -140,8 +143,8 @@ function AdmissionNouveauVenuDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Ajouter une personne à la famille"
-        description={`Indiquez si la personne est nouvelle à l’église ou si elle en est déjà membre. Elle sera rattachée à « ${famille.nom} ».`}
+        title="Rattacher un membre de l’église"
+        description={`Choisissez une personne déjà enregistrée dans le répertoire. Elle sera rattachée à « ${famille.nom} ».`}
       >
         <form
           className="flex flex-col gap-4"
@@ -160,29 +163,18 @@ function AdmissionNouveauVenuDialog({
             Personne à rattacher
             <Select value={personneId} onChange={(event) => setPersonneId(event.target.value)} required>
               <option value="">Choisir une personne</option>
-              {choix.map((personne) => (
-                <option key={personne.idPersonne} value={personne.idPersonne}>{nomPersonne(personne)}</option>
-              ))}
+              {choix.map((personne) => <option key={personne.idPersonne} value={personne.idPersonne}>{nomPersonne(personne)}</option>)}
             </Select>
           </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">
-            Situation à l’église
-            <Select value={nouveauVenu ? 'nouveau' : 'membre'} onChange={(event) => setNouveauVenu(event.target.value === 'nouveau')}>
-              <option value="nouveau">Nouveau venu</option>
-              <option value="membre">Membre déjà inscrit à l’église</option>
-            </Select>
-          </label>
+          {personnesQuery.isSuccess && choix.length === 0 && <p className="text-sm text-slate-600">Aucune personne disponible. Créez d’abord sa fiche dans <Link className="font-semibold text-brand-700 underline" to="/personnes" onClick={() => onOpenChange(false)}>Personnes</Link>.</p>}
           <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">
             Date d’entrée dans la famille
             <Input type="date" value={dateAccueil} onChange={(event) => setDateAccueil(event.target.value)} required />
           </label>
-          {personnesQuery.isSuccess && choix.length === 0 && (
-            <p className="text-sm text-slate-600">Aucune personne disponible. Créez d’abord sa fiche dans <Link className="font-semibold text-brand-700 underline" to="/personnes" onClick={() => onOpenChange(false)}>Personnes</Link>.</p>
-          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>Annuler</Button>
-            <Button type="submit" isLoading={admission.isPending} disabled={!personneId || !dateAccueil}>
-              <UserPlus className="size-4" />Ajouter à cette famille
+            <Button type="submit" isLoading={admission.isPending} disabled={!dateAccueil || !personneId}>
+              <UserPlus className="size-4" />Rattacher le membre
             </Button>
           </div>
         </form>
@@ -194,6 +186,7 @@ function AdmissionNouveauVenuDialog({
 function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple; onAdmettre: () => void }) {
   const membres = famille.compositions ?? []
   const queryClient = useQueryClient()
+  const [vue, setVue] = useState<'eglise' | 'integration'>('eglise')
   const [membreARetirer, setMembreARetirer] = useState<CompositionFamilleDisciple | null>(null)
   const [membreAEditer, setMembreAEditer] = useState<CompositionFamilleDisciple | null>(null)
   const [nouveauVenuEdition, setNouveauVenuEdition] = useState(true)
@@ -202,6 +195,25 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
   const [departementFiltre, setDepartementFiltre] = useState('')
   const [familleImpactFiltre, setFamilleImpactFiltre] = useState('')
   const [situationEgliseFiltre, setSituationEgliseFiltre] = useState('')
+  useSyncExternalStore(subscribeNouveauxIntegres, versionNouveauxIntegres, versionNouveauxIntegres)
+  const nouveauxIntegres = listerNouveauxIntegres(famille.idFamilleDisciple)
+  const lignesIntegrees: CompositionFamilleDisciple[] = nouveauxIntegres.map((nouveau) => ({
+    idComposition: nouveau.id,
+    idMembre: nouveau.id,
+    prenom: nouveau.prenom,
+    nom: nouveau.nom,
+    telephone: nouveau.telephone,
+    nouveauVenu: true,
+    dateAccueil: nouveau.dateAccueil,
+    commentaireIntegration: nouveau.commentaire,
+    adhesionConfirmee: nouveau.adhesionConfirmee,
+    departementOrigineId: nouveau.idDepartementIntegration,
+    departementOrigineNom: nouveau.nomDepartementIntegration,
+    actif: true,
+  }))
+  const lignesDeLaVue = vue === 'eglise'
+    ? membres.filter((membre) => !membre.nouveauVenu)
+    : [...membres.filter((membre) => membre.nouveauVenu), ...lignesIntegrees]
   const personneIds = [...new Set(membres.map((membre) => membre.idPersonne).filter((id): id is string => Boolean(id)))]
   const affectationsFamilleQueries = usePersonnesFamilles(personneIds, false)
   const affectationsFamille = affectationsFamilleQueries.flatMap((query) => query.data ?? [])
@@ -219,13 +231,15 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
     .map(([id, nom]) => ({ id, nom }))
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
   const termeRecherche = normaliserRecherche(recherche)
-  const membresFiltres = membres.filter((membre) => {
+  const membresFiltres = lignesDeLaVue.filter((membre) => {
     const famillesMembre = famillesImpactParPersonne.get(membre.idPersonne ?? '') ?? []
     const texteRecherche = normaliserRecherche([
       membre.prenom,
       membre.nom,
       membre.numeroMembre,
       membre.departementOrigineNom,
+      membre.telephone,
+      membre.commentaireIntegration,
       ...famillesMembre.map((id) => nomsFamillesImpact.get(id)),
     ].filter(Boolean).join(' '))
     return (!termeRecherche || texteRecherche.includes(termeRecherche))
@@ -257,7 +271,16 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
   return (
     <>
       <section className="overflow-hidden border border-slate-100 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
-        <div className="grid min-w-0 gap-3 border-b border-slate-100 bg-slate-50/50 px-5 py-4 sm:grid-cols-2 2xl:grid-cols-[minmax(11rem,1.2fr)_minmax(10rem,1fr)_minmax(16rem,1.5fr)_minmax(10rem,1fr)_auto]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+          <div role="tablist" aria-label="Type de personne suivie" className="flex flex-wrap gap-2">
+            <button type="button" role="tab" aria-selected={vue === 'eglise'} onClick={() => { setVue('eglise'); setSituationEgliseFiltre('') }} className={`rounded-lg px-3 py-2 text-sm font-medium ${vue === 'eglise' ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-50'}`}>Membres déjà à l’église ({membres.filter((item) => !item.nouveauVenu).length})</button>
+            <button type="button" role="tab" aria-selected={vue === 'integration'} onClick={() => { setVue('integration'); setSituationEgliseFiltre('') }} className={`rounded-lg px-3 py-2 text-sm font-medium ${vue === 'integration' ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-50'}`}>Nouveaux accueillis par l’Intégration ({membres.filter((item) => item.nouveauVenu).length + lignesIntegrees.length})</button>
+          </div>
+          {vue === 'eglise' && <Button type="button" size="sm" className="h-10 whitespace-nowrap px-3 text-sm" onClick={onAdmettre}>
+            <UserPlus className="size-4" />Rattacher un membre
+          </Button>}
+        </div>
+        <div className="grid min-w-0 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-2 2xl:grid-cols-[minmax(11rem,1.2fr)_minmax(10rem,1fr)_minmax(16rem,1.5fr)_minmax(10rem,1fr)]">
           <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
             Rechercher un membre
             <Input
@@ -289,15 +312,12 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
               <option value="membre">Déjà membres de l’église</option>
             </Select>
           </label>
-          <Button type="button" size="sm" className="h-10 min-w-0 self-end whitespace-nowrap px-3 text-sm" onClick={onAdmettre}>
-            <UserPlus className="size-4" />Ajouter une personne
-          </Button>
         </div>
         {retrait.isError && <div className="p-4"><Alert variant="error" title="Impossible de retirer ce membre">{retrait.error.message}</Alert></div>}
-        {membres.length === 0 ? (
+        {membresFiltres.length === 0 ? (
           <div className="p-8 text-center">
             <UsersRound className="mx-auto size-8 text-slate-400" aria-hidden="true" />
-            <p className="mt-3 text-sm text-slate-600">Aucun membre suivi dans cette famille.</p>
+            <p className="mt-3 text-sm text-slate-600">{vue === 'eglise' ? 'Aucun membre de l’église ne correspond à ces critères.' : 'Aucun nouveau accueilli par l’Intégration ne correspond à ces critères.'}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -313,8 +333,11 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {membresFiltres.length === 0 ? (
-                  <tr><td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">Aucun membre ne correspond à ces critères.</td></tr>
+                  <tr><td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">Aucun résultat dans cette liste.</td></tr>
                 ) : membresFiltres.map((membre) => (
+                  (() => {
+                    const visiteur = nouveauxIntegres.find((item) => item.id === membre.idComposition)
+                    return (
                   <tr key={membre.idComposition}>
                     <td className="whitespace-nowrap px-4 py-4 font-medium text-slate-900">
                       {membre.idPersonne ? <Link className="hover:text-brand-700 hover:underline" to={`/personnes/${membre.idPersonne}`}>{[membre.prenom, membre.nom].filter(Boolean).join(' ') || membre.numeroMembre || 'Membre'}</Link> : [membre.prenom, membre.nom].filter(Boolean).join(' ') || membre.numeroMembre || 'Membre'}
@@ -327,26 +350,34 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
                         .join(', ') || 'Aucune famille d’impact'}
                     </td>
                     <td className="px-4 py-4">
-                      {membre.nouveauVenu
-                        ? <div className="flex flex-col items-start gap-1"><Tag tone="green">Nouveau venu</Tag><span className="text-xs text-slate-500">Entrée dans la famille : {membre.dateAccueil || 'date à préciser'}</span></div>
+                      {visiteur
+                        ? <div className="flex flex-col items-start gap-1"><Tag tone={visiteur.adhesionConfirmee ? 'blue' : 'green'}>{visiteur.adhesionConfirmee ? 'Adhésion confirmée · fiche à créer' : 'Nouveau accueilli par l’Intégration'}</Tag><span className="text-xs text-slate-500">Premier accueil : {visiteur.dateAccueil}</span>{visiteur.telephone && <span className="text-xs text-slate-500">{visiteur.telephone}</span>}{visiteur.commentaire && <span className="max-w-xs text-xs text-slate-500">{visiteur.commentaire}</span>}</div>
+                        : membre.nouveauVenu
+                          ? <div className="flex flex-col items-start gap-1"><Tag tone="green">Nouveau venu</Tag><span className="text-xs text-slate-500">Entrée dans la famille : {membre.dateAccueil || 'date à préciser'}</span></div>
                         : <Tag title="Personne déjà membre de l’église avant son rattachement à cette famille.">Déjà membre de l’église</Tag>}
                     </td>
                     <td className="px-3 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                        <Button type="button" size="sm" className="px-2" variant="secondary" title="Modifier la situation à l’église et le suivi familial" aria-label={`Modifier les statuts de ${membre.prenom ?? ''} ${membre.nom ?? ''}`} onClick={() => {
-                          setMembreAEditer(membre)
-                          setNouveauVenuEdition(Boolean(membre.nouveauVenu))
-                          setSuiviFamilialActifEdition(membre.actif)
-                          modifierStatut.reset()
-                        }}>
-                          <Pencil className="size-4" />Modifier
-                        </Button>
-                        <Button type="button" size="sm" className="px-2" variant="secondary" title="Retirer de la famille" aria-label={`Retirer ${membre.prenom ?? ''} ${membre.nom ?? ''} de la famille`} onClick={() => { setMembreARetirer(membre); retrait.reset() }}>
-                          <UserMinus className="size-4" />Retirer
-                        </Button>
+                        {visiteur ? (visiteur.adhesionConfirmee
+                          ? <span className="text-xs font-medium text-amber-800">Notification envoyée</span>
+                          : <Button type="button" size="sm" className="px-2" onClick={() => { confirmerAdhesionNouveauIntegre(visiteur.id); syncAlertes() }}><Check className="size-4" />Confirme devenir membre</Button>) : <>
+                          <Button type="button" size="sm" className="px-2" variant="secondary" title="Modifier la situation à l’église et le suivi familial" aria-label={`Modifier les statuts de ${membre.prenom ?? ''} ${membre.nom ?? ''}`} onClick={() => {
+                            setMembreAEditer(membre)
+                            setNouveauVenuEdition(Boolean(membre.nouveauVenu))
+                            setSuiviFamilialActifEdition(membre.actif)
+                            modifierStatut.reset()
+                          }}>
+                            <Pencil className="size-4" />Modifier
+                          </Button>
+                          <Button type="button" size="sm" className="px-2" variant="secondary" title="Retirer de la famille" aria-label={`Retirer ${membre.prenom ?? ''} ${membre.nom ?? ''} de la famille`} onClick={() => { setMembreARetirer(membre); retrait.reset() }}>
+                            <UserMinus className="size-4" />Retirer
+                          </Button>
+                        </>}
                       </div>
                     </td>
                   </tr>
+                    )
+                  })()
                 ))}
               </tbody>
             </table>
@@ -354,7 +385,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
         )}
         <div className="grid gap-4 border-t border-slate-100 p-5 lg:grid-cols-10">
           <div className="lg:col-span-6">
-            <CalendrierCultesFamille />
+            <CalendrierCultesFamille familleId={famille.idFamilleDisciple} familleNom={famille.nom} />
           </div>
           <div className="lg:col-span-4">
             <GraphiqueCroissanceFamille membres={membres} />
@@ -408,7 +439,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
   )
 }
 
-function CalendrierCultesFamille() {
+function CalendrierCultesFamille({ familleId, familleNom }: { familleId: string; familleNom: string }) {
   const jours = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
   const services = [
     { id: 'dimanche', jour: 0, nom: 'Culte du dimanche', couleur: '#1e3a5f' },
@@ -419,6 +450,23 @@ function CalendrierCultesFamille() {
     const maintenant = new Date()
     return new Date(maintenant.getFullYear(), maintenant.getMonth(), 1)
   })
+  const [dateSurvolee, setDateSurvolee] = useState('')
+  const [dateEpinglee, setDateEpinglee] = useState('')
+  const versionProgrammations = useSyncExternalStore(
+    subscribeFamilleProgrammee,
+    getProgrammationsVersion,
+    getProgrammationsVersion,
+  )
+  void versionProgrammations
+  const dimanchesProgrammes = new Set(
+    Object.entries(getProgrammationsFamilles()).flatMap(([lundi, idFamille]) => {
+      if (idFamille !== familleId) return []
+      const dimanche = new Date(`${lundi}T12:00:00`)
+      if (Number.isNaN(dimanche.getTime())) return []
+      dimanche.setDate(dimanche.getDate() + 6)
+      return [`${dimanche.getFullYear()}-${String(dimanche.getMonth() + 1).padStart(2, '0')}-${String(dimanche.getDate()).padStart(2, '0')}`]
+    }),
+  )
   const premierJour = new Date(moisVisible.getFullYear(), moisVisible.getMonth(), 1)
   const decalage = (premierJour.getDay() + 6) % 7
   const nombreJours = new Date(moisVisible.getFullYear(), moisVisible.getMonth() + 1, 0).getDate()
@@ -429,8 +477,10 @@ function CalendrierCultesFamille() {
     const date = new Date(moisVisible.getFullYear(), moisVisible.getMonth(), index - decalage + 1)
     const dansMois = date.getMonth() === moisVisible.getMonth()
     const culte = dansMois ? services.find((service) => service.jour === date.getDay()) : undefined
+    const cleDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const programmee = dansMois && dimanchesProgrammes.has(cleDate)
     const aujourdhui = date.toDateString() === maintenant.toDateString()
-    return { cle: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`, date, dansMois, culte, aujourdhui }
+    return { cle: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`, date, dansMois, culte, programmee, aujourdhui }
   })
 
   return (
@@ -461,16 +511,58 @@ function CalendrierCultesFamille() {
       </div>
       <div className="mt-4 grid grid-cols-7 text-center text-xs text-slate-400">
         {jours.map((jour) => <div key={jour} className="py-2 font-medium tracking-wide uppercase">{jour}</div>)}
-        {cases.map((jour) => (
-          <div
-            key={jour.cle}
-            title={jour.culte?.nom}
-            className={`flex h-12 flex-col items-center justify-center border-t border-slate-100 ${jour.dansMois ? 'text-slate-800' : 'text-slate-300'} ${jour.aujourdhui ? 'font-semibold text-slate-950' : ''}`}
-          >
-            <span>{jour.date.getDate()}</span>
-            {jour.culte && <span className="mt-1 h-0.5 w-4 rounded-full" style={{ backgroundColor: jour.culte.couleur }} aria-hidden="true" />}
-          </div>
-        ))}
+        {cases.map((jour, index) => {
+          const colonne = index % 7
+          const ancragePopup = colonne === 6
+            ? 'right-0 translate-x-0'
+            : 'left-0 translate-x-0 sm:left-1/2 sm:-translate-x-1/2'
+          const dateLisible = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full' }).format(jour.date)
+          const actif = dateSurvolee === jour.cle
+          return (
+            <div
+              key={jour.cle}
+              className="relative flex h-12 items-center justify-center border-t border-slate-100"
+              onMouseEnter={() => { if (!dateEpinglee) setDateSurvolee(jour.cle) }}
+              onMouseLeave={() => { if (!dateEpinglee) setDateSurvolee('') }}
+            >
+              <button
+                type="button"
+                aria-label={`${dateLisible}${jour.culte ? ` · ${jour.culte.nom}` : ''}${jour.programmee ? ` · ${familleNom} programmée` : ''}`}
+                aria-haspopup="dialog"
+                aria-expanded={actif}
+                onFocus={() => setDateSurvolee(jour.cle)}
+                onClick={() => {
+                  if (dateEpinglee === jour.cle) {
+                    setDateEpinglee('')
+                    setDateSurvolee('')
+                  } else {
+                    setDateEpinglee(jour.cle)
+                    setDateSurvolee(jour.cle)
+                  }
+                }}
+                className={`flex h-full w-full flex-col items-center justify-center text-sm transition-colors focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${jour.dansMois ? 'text-slate-800 hover:bg-brand-50' : 'text-slate-300 hover:bg-slate-50'} ${jour.aujourdhui ? 'font-semibold text-slate-950' : ''} ${actif ? 'bg-brand-50' : ''}`}
+              >
+                <span>{jour.date.getDate()}</span>
+                {jour.culte && <span className="mt-1 h-0.5 w-4 rounded-full" style={{ backgroundColor: jour.culte.couleur }} aria-hidden="true" />}
+                {jour.programmee && <span className="mt-1 size-2 rounded-full bg-violet-600" aria-hidden="true" />}
+              </button>
+              {actif && <div
+                role="dialog"
+                aria-label={`Informations du ${dateLisible}`}
+                onKeyDown={(event) => { if (event.key === 'Escape') { setDateEpinglee(''); setDateSurvolee('') } }}
+                className={`absolute top-full z-40 mt-1 max-h-64 w-[min(16rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 text-left text-xs text-slate-700 shadow-xl ${ancragePopup}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold capitalize text-slate-900">{dateLisible}</p>
+                  <button type="button" aria-label="Fermer les informations de la date" onClick={() => { setDateEpinglee(''); setDateSurvolee('') }} className="rounded p-0.5 text-slate-500 hover:bg-slate-100"><X className="size-3.5" /></button>
+                </div>
+                {jour.culte && <p className="mt-2 font-medium">{jour.culte.nom}</p>}
+                {jour.programmee && <p className="mt-2 flex min-w-0 items-start gap-2 font-medium"><span className="mt-1 size-2 shrink-0 rounded-full bg-violet-600" /><span className="min-w-0 break-words">{familleNom} est programmée pour la préparation du culte cette semaine.</span></p>}
+                {!jour.culte && !jour.programmee && <p className="mt-2 text-slate-500">Aucun culte ni programmation de cette famille à cette date.</p>}
+              </div>}
+            </div>
+          )
+        })}
       </div>
       <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
         {services.map((service) => (
@@ -479,12 +571,16 @@ function CalendrierCultesFamille() {
             {service.nom}
           </li>
         ))}
+        <li className="flex items-center gap-2 text-xs text-slate-500">
+          <span className="size-2 rounded-full bg-violet-600" aria-hidden="true" />
+          Famille programmée
+        </li>
       </ul>
     </section>
   )
 }
 
-function GraphiqueCroissanceFamille({ membres }: { membres: CompositionFamilleDisciple[] }) {
+export function GraphiqueCroissanceFamille({ membres, compact = false }: { membres: CompositionFamilleDisciple[]; compact?: boolean }) {
   const maintenant = new Date()
   const premierMois = new Date(maintenant.getFullYear(), maintenant.getMonth() - 11, 1)
   const dateDebut = `${premierMois.getFullYear()}-${String(premierMois.getMonth() + 1).padStart(2, '0')}-01`
@@ -500,12 +596,12 @@ function GraphiqueCroissanceFamille({ membres }: { membres: CompositionFamilleDi
   })
 
   return (
-    <section className="flex min-w-0 flex-col rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]" aria-label="Évolution de l’effectif de la famille">
+    <section className={`flex min-w-0 flex-col rounded-2xl border border-slate-100 bg-white ${compact ? 'p-4' : 'p-5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]'}`} aria-label="Évolution de l’effectif de la famille">
       <div>
         <h3 className="text-base font-semibold text-slate-900">Croissance de la famille</h3>
         <p className="mt-1 text-xs text-slate-500">Effectif cumulé sur les douze derniers mois.</p>
       </div>
-      <div className="mt-4 h-64">
+      <div className={`mt-4 ${compact ? 'h-40' : 'h-64'}`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={croissance}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -654,7 +750,7 @@ function SuiviCultesPanel({
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-sm">
+    <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="font-semibold text-slate-950">Présences et suivi des nouveaux venus</h2>
@@ -854,7 +950,7 @@ function RapportAuditPanel({ rapports }: { rapports: RapportAudit[] }) {
 
   return (
     <>
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white/80 shadow-sm">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {rapports.length === 0 ? (
           <p className="p-6 text-center text-sm text-slate-600">Aucun rapport dans cette session. Enregistre un suivi de culte pour le générer.</p>
         ) : (
@@ -936,13 +1032,18 @@ function PreparationCultePanel({
   familleId,
   dateCulte,
   onDateCulteChange,
+  familleProgrammee,
 }: {
   familleId: string
   dateCulte: string
   onDateCulteChange: (date: string) => void
+  familleProgrammee: boolean
 }) {
   const queryClient = useQueryClient()
   const [departements, setDepartements] = useState<ChecklistDepartementCulte[]>([])
+  const [maintenant, setMaintenant] = useState(() => new Date())
+  const verrouillee = estChecklistVerrouillee(dateCulte, maintenant)
+  const lectureSeule = verrouillee || !familleProgrammee
   const checklistQueryKey = ['familles-disciples', familleId, 'checklist', dateCulte] as const
   const checklistQuery = useQuery({
     queryKey: checklistQueryKey,
@@ -950,6 +1051,10 @@ function PreparationCultePanel({
     enabled: Boolean(dateCulte),
   })
   const departementsQuery = useDepartements({ page: 1, limit: 100 })
+  useEffect(() => {
+    const intervalle = window.setInterval(() => setMaintenant(new Date()), 1_000)
+    return () => window.clearInterval(intervalle)
+  }, [])
   useEffect(() => {
     if (!checklistQuery.data) return
     const sauvegardes = new Map(checklistQuery.data.departements.map((item) => [item.idDepartement, item]))
@@ -959,6 +1064,9 @@ function PreparationCultePanel({
     })
     setDepartements(lignes)
   }, [checklistQuery.data, departementsQuery.data])
+  useEffect(() => {
+    if (checklistQuery.data) syncAlertes()
+  }, [checklistQuery.data, verrouillee])
   const enregistrer = useMutation({
     mutationFn: () => enregistrerChecklistPreparationCulte(familleId, { dateCulte, departements }),
     onSuccess: (resultat) => {
@@ -968,6 +1076,7 @@ function PreparationCultePanel({
     },
   })
   function modifier(idDepartement: string, update: Partial<ChecklistDepartementCulte>) {
+    if (lectureSeule) return
     const actualises = departements.map((item) => item.idDepartement === idDepartement ? { ...item, ...update } : item)
     setDepartements(actualises)
     queryClient.setQueryData<ChecklistPreparationCulte>(checklistQueryKey, (courante) => ({
@@ -978,7 +1087,7 @@ function PreparationCultePanel({
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-sm">
+    <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="font-semibold text-slate-950">Préparation du culte</h2>
@@ -991,6 +1100,13 @@ function PreparationCultePanel({
       {checklistQuery.isError && <Alert variant="error" title="Impossible de charger la checklist">{checklistQuery.error.message}</Alert>}
       {departementsQuery.isError && <Alert variant="error" title="Impossible de charger les départements">{departementsQuery.error.message}</Alert>}
       {enregistrer.isError && <Alert variant="error" title="Checklist non enregistrée">{enregistrer.error.message}</Alert>}
+      {!familleProgrammee && <Alert variant="info" title="Checklist en consultation seule">
+        <p>Cette famille n’est pas programmée pour le culte du {dateCulte}. Elle peut consulter les étapes, mais seule la famille programmée peut les modifier.</p>
+      </Alert>}
+      {verrouillee && !checklistQuery.isLoading && !departementsQuery.isLoading && <Alert variant={departements.some((item) => !item.pret) ? 'warning' : 'success'} title="Checklist verrouillée à 8 h">
+        <p>La checklist est verrouillée depuis 8 h (heure de Kinshasa). Les éléments ne peuvent plus être modifiés.</p>
+        {departements.some((item) => !item.pret) && <p className="mt-1">Départements non prêts : {departements.filter((item) => !item.pret).map((item) => item.nomDepartement).join(', ')}. Une alerte leur a été associée pour les responsables concernés.</p>}
+      </Alert>}
       {checklistQuery.isLoading || departementsQuery.isLoading ? <p className="py-6 text-center text-sm text-slate-500">Chargement des départements…</p> : departements.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">Aucun département actif à préparer.</p>
       ) : (
@@ -998,17 +1114,17 @@ function PreparationCultePanel({
           {departements.map((item) => (
             <div key={item.idDepartement} className="grid gap-3 p-4 sm:grid-cols-[minmax(14rem,1fr)_minmax(16rem,1.4fr)] sm:items-center">
               <label className="flex items-center gap-3 text-sm font-medium text-slate-900">
-                <input type="checkbox" checked={item.pret} onChange={(event) => modifier(item.idDepartement, { pret: event.target.checked })} className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                <input type="checkbox" checked={item.pret} disabled={lectureSeule} onChange={(event) => modifier(item.idDepartement, { pret: event.target.checked })} className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-60" />
                 <span>{item.nomDepartement}</span>
                 {item.pret && <Check className="size-4 text-emerald-700" aria-hidden="true" />}
               </label>
-              <Input aria-label={`Commentaire ${item.nomDepartement}`} value={item.commentaire ?? ''} onChange={(event) => modifier(item.idDepartement, { commentaire: event.target.value })} placeholder="Commentaire ou point à régler" />
+              <Input aria-label={`Commentaire ${item.nomDepartement}`} value={item.commentaire ?? ''} disabled={lectureSeule} onChange={(event) => modifier(item.idDepartement, { commentaire: event.target.value })} placeholder="Commentaire ou point à régler" />
             </div>
           ))}
         </div>
       )}
       <div className="flex justify-end">
-        <Button type="button" onClick={() => enregistrer.mutate()} isLoading={enregistrer.isPending} disabled={departements.length === 0}><ClipboardCheck className="size-4" />Enregistrer la checklist</Button>
+        {!lectureSeule && <Button type="button" onClick={() => enregistrer.mutate()} isLoading={enregistrer.isPending} disabled={departements.length === 0}><ClipboardCheck className="size-4" />Enregistrer la checklist</Button>}
       </div>
     </section>
   )
@@ -1027,9 +1143,18 @@ export function FamilleDiscipleOperations({
   const [admissionOpen, setAdmissionOpen] = useState(false)
   const [dateCulte, setDateCulte] = useState(dateLocale())
   const [typeCulte, setTypeCulte] = useState<TypeCulte>('dimanche')
-  const [datePreparationLocale, setDatePreparationLocale] = useState(dateLocale())
-  const datePreparationCulte = datePreparationCulteControlee ?? datePreparationLocale
-  const changerDatePreparationCulte = onDatePreparationCulteChange ?? setDatePreparationLocale
+  const datePreparationPartagee = useSyncExternalStore(
+    subscribeDateChecklistCulte,
+    getDateChecklistCulte,
+    getDateChecklistCulte,
+  )
+  const datePreparationCulte = datePreparationCulteControlee ?? datePreparationPartagee
+  const changerDatePreparationCulte = onDatePreparationCulteChange ?? setDateChecklistCulte
+  const familleProgrammeeId = useSyncExternalStore(
+    subscribeFamilleProgrammee,
+    () => getFamilleProgrammee(datePreparationCulte),
+    () => '',
+  )
   const [rapportsAudit, setRapportsAudit] = useState<RapportAudit[]>([])
   const tabs = [
     { id: 'membres' as const, label: 'Membres et accueil' },
@@ -1065,7 +1190,7 @@ export function FamilleDiscipleOperations({
       </div>
       {section === 'membres' && <FamilleMembresPanel famille={famille} onAdmettre={() => setAdmissionOpen(true)} />}
       {section === 'suivi' && <SuiviCultesPanel familleId={famille.idFamilleDisciple} dateCulte={dateCulte} onDateCulteChange={setDateCulte} typeCulte={typeCulte} onTypeCulteChange={setTypeCulte} onSaved={enregistrerRapport} />}
-      {section === 'preparation' && <PreparationCultePanel familleId={famille.idFamilleDisciple} dateCulte={datePreparationCulte} onDateCulteChange={changerDatePreparationCulte} />}
+      {section === 'preparation' && <PreparationCultePanel familleId={famille.idFamilleDisciple} dateCulte={datePreparationCulte} onDateCulteChange={changerDatePreparationCulte} familleProgrammee={familleProgrammeeId === famille.idFamilleDisciple} />}
       {section === 'audit' && <RapportAuditPanel rapports={rapportsAudit} />}
       <AdmissionNouveauVenuDialog famille={famille} open={admissionOpen} onOpenChange={setAdmissionOpen} />
     </div>
@@ -1079,7 +1204,7 @@ export function FamilleDisciplePersonneCard({ personneId }: { personneId: string
     queryFn: () => getFamilleDiscipleDePersonne(personneId),
   })
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="font-semibold text-slate-950">Famille des Disciples d’accueil</h2>
       {query.isLoading && <p className="mt-2 text-sm text-slate-500">Chargement de la famille d’accueil…</p>}
       {query.isError && <Alert className="mt-3" variant="error" title="Famille d’accueil indisponible">{query.error.message}</Alert>}
@@ -1091,9 +1216,7 @@ export function FamilleDisciplePersonneCard({ personneId }: { personneId: string
             {query.data.modeSimulation && <p className="mt-1 text-xs font-medium text-sky-700">Donnée de démonstration · non enregistrée</p>}
           </div>
           {!pastoralRole && (
-            <Link className="text-sm font-semibold text-brand-700 hover:underline" to={`/familles-disciples/${query.data.idFamilleDisciple}`}>
-              Ouvrir la famille
-            </Link>
+            <Link className="text-sm font-semibold text-brand-700 hover:underline" to={`/familles-disciples/${query.data.idFamilleDisciple}`}>Ouvrir la famille</Link>
           )}
         </div>
       )}
