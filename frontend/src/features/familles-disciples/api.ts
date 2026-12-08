@@ -9,7 +9,6 @@ export type CompositionFamilleDisciple = {
   prenom?: string | null
   nom?: string | null
   commentaireIntegration?: string | null
-  adhesionConfirmee?: boolean
   nouveauVenu?: boolean
   dateAccueil?: string | null
   departementOrigineId: string
