@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, User, UserPlus, UserRound, Users } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
@@ -13,25 +13,15 @@ import { cn } from '@/lib/cn'
 import { PERMISSIONS } from '@/lib/permissions'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import type { AffectationDepartement, Personne } from '@/types'
-import { ActivitesPanel } from './ActivitesPanel'
-import { getActivitesVersion, listActivites, subscribeActivites } from './activites'
 import { DepartementBanner } from './banner'
-import { BudgetCards } from './BudgetCards'
-import { BudgetPanel } from './BudgetPanel'
-import { ChartPanel, EvolutionActivitesChart, EvolutionMembresChart, PresenceMembresChart } from './charts'
+import { AocPendingPanel } from './AocPendingPanel'
+import { ChartPanel, EvolutionMembresChart } from './charts'
 import { EquipePanel } from './EquipePanel'
 import { IntegrationAccueilPanel } from './IntegrationAccueilPanel'
-import { evolutionActivites, evolutionDepartement } from './evolution'
-import { tauxPresenceMembres } from './presence'
-import {
-  useAssignPersonneDepartement,
-  useDepartement,
-  useDepartements,
-  useUnassignPersonneDepartement,
-} from './hooks'
+import { evolutionDepartement } from './evolution'
+import { useAssignPersonneDepartement, useDepartement, useUnassignPersonneDepartement } from './hooks'
 import { DepartementLoading } from './loading'
 import { personneName } from './personneName'
-import { RapportsPanel } from './RapportsPanel'
 import { isLeadershipRole, roleDepartement, ROLES_EQUIPE, type RoleDepartement } from './roles'
 import { StatCard } from './StatCard'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
@@ -62,22 +52,13 @@ export function DepartementDetailPage() {
   const [roleDraft, setRoleDraft] = useState<RoleDepartement>('Responsable')
   const [selectedPersonneId, setSelectedPersonneId] = useState('')
 
-  useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
-
   const user = useCurrentUser()
   const permissions = user?.permissions ?? []
-  const { isScoped, ledDepartementIds } = useAccessScope()
+  const { isScoped } = useAccessScope()
   const pageAccess = useUnitPageAccess('departement', departementId, user?.personne.idPersonne)
   const canManageDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE)
 
   const departementQuery = useDepartement(departementId)
-  const destinatairesQuery = useDepartements(
-    { page: 1, limit: 100 },
-    permissions.includes(PERMISSIONS.RAPPORTS_READ) ||
-      permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) ||
-      permissions.includes(PERMISSIONS.BUDGET_REQUEST) ||
-      permissions.includes(PERMISSIONS.ACTIVITES_CREATE),
-  )
   const personnesQuery = usePersonnes({ page: 1, limit: 100 })
   const personnes = personnesQuery.data?.data ?? []
   const personneIds = useMemo(() => personnes.map((personne) => personne.idPersonne), [personnes])
@@ -112,37 +93,17 @@ export function DepartementDetailPage() {
     (affectation) =>
       affectation.idPersonne === user?.personne.idPersonne && isLeadershipRole(affectation.fonction),
   )
-  const auteur = user
-    ? { idPersonne: user.personne.idPersonne, nom: `${user.personne.prenom} ${user.personne.nom}` }
-    : undefined
-  const destList = destinatairesQuery.data?.data.filter((item) => item.actif) ?? []
-  const destinataires = destList.length
-    ? destList.map((item) => ({ idDepartement: item.idDepartement, nom: item.nom }))
-    : departementId && departementQuery.data
-      ? [{ idDepartement: departementId, nom: departementQuery.data.nom }]
-      : []
   const canManageEquipe = useHasPermission(PERMISSIONS.EQUIPES_MANAGE) || leadsHere
   const canAssign = canManageEquipe || (canManageDepartements && !isScoped)
-  const canWriteActivites =
-    useHasPermission(PERMISSIONS.ACTIVITES_CREATE) ||
-    useHasPermission(PERMISSIONS.ACTIVITES_UPDATE) ||
-    leadsHere
-  const canRequestBudget = useHasPermission(PERMISSIONS.BUDGET_REQUEST)
-  const canWriteRapports = useHasPermission(PERMISSIONS.RAPPORTS_CREATE)
   const visibleTabs = TABS.filter((item) =>
     pageAccess.canView(item.id, !('permission' in item) || permissions.includes(item.permission)),
   )
   const activeTab = visibleTabs.some((item) => item.id === tab) ? tab : visibleTabs[0]?.id
-  const activites = departementId ? listActivites(departementId) : []
   const evolution = evolutionDepartement(allAffectations)
-  const evolutionActs = evolutionActivites(activites)
-  const tauxPresence = tauxPresenceMembres(activites)
   const chef = membres.find((item) => roleDepartement(item.affectation.fonction) === 'Chef')
   const superviseur = membres.find((item) => roleDepartement(item.affectation.fonction) === 'Superviseur')
   const hommes = membres.filter((item) => item.personne.sexe === 'M').length
   const femmes = membres.filter((item) => item.personne.sexe === 'F').length
-  const activitesFaites = activites.filter((item) => item.statut === 'faite').length
-  const activitesPlanifiees = activites.filter((item) => item.statut === 'planifiee').length
 
   const candidats = personnes.filter((personne) => {
     if (actives.some((affectation) => affectation.idPersonne === personne.idPersonne)) return false
@@ -300,31 +261,28 @@ export function DepartementDetailPage() {
             />
             <StatCard
               label="Activités"
-              value={activites.length}
-              hint={`${activitesFaites} réalisées · ${activitesPlanifiees} planifiées`}
+              value="—"
+              hint="En attente de l’API AOC"
               icon={CalendarDays}
             />
           </div>
 
           {departementId && permissions.includes(PERMISSIONS.BUDGET_READ) && (
-            <BudgetCards departementId={departementId} />
+            <AocPendingPanel
+              titre="Données budgétaires"
+              description="Les montants affichés dans les fiches reposaient sur des exemples temporaires. Le budget sera présenté ici lorsque l’API AOC sera disponible."
+            />
           )}
 
           <div className="grid gap-4 md:grid-cols-2">
             <ChartPanel title="Évolution du département" hint="Affectations et retraits sur les 12 derniers mois.">
               <EvolutionMembresChart data={evolution} />
             </ChartPanel>
-            <ChartPanel title="Évolution des activités" hint="Activités planifiées et réalisées chaque mois.">
-              <EvolutionActivitesChart data={evolutionActs} />
-            </ChartPanel>
             <div className="md:col-span-2">
-              <ChartPanel
-                title="Taux de présence des membres"
-                hint="Selon les comptes rendus des activités réalisées."
-                bodyClassName="h-auto min-h-52"
-              >
-                <PresenceMembresChart data={tauxPresence} />
-              </ChartPanel>
+              <AocPendingPanel
+                titre="Activités et présences"
+                description="Le calendrier, les comptes rendus et le taux de présence utilisent encore des exemples locaux. Ils seront réactivés avec les endpoints et la persistance AOC."
+              />
             </div>
           </div>
         </div>
@@ -333,10 +291,8 @@ export function DepartementDetailPage() {
       {activeTab === 'membres' && departementId && (
         <>
           <EquipePanel
-            departementId={departementId}
             membres={membres}
             canAssign={canAssign}
-            canManage={canManageEquipe}
             isScoped={isScoped}
             busy={busy}
             unassigningId={
@@ -359,34 +315,23 @@ export function DepartementDetailPage() {
       )}
 
       {activeTab === 'activites' && departementId && (
-        <ActivitesPanel
-          departementId={departementId}
-          nomDepartement={departement.nom}
-          activites={activites}
-          membres={membres.map((item) => item.personne)}
-          canWrite={canWriteActivites}
-          auteur={auteur}
+        <AocPendingPanel
+          titre="Activités du département"
+          description="La création, la liste et les comptes rendus d’activités ne sont pas encore reliés à un endpoint AOC. Les données temporaires et les commandes locales sont masquées pour éviter une fausse confirmation d’enregistrement."
         />
       )}
 
       {activeTab === 'budget' && departementId && (
-        <BudgetPanel
-          departementId={departementId}
-          nomDepartement={departement.nom}
-          canRequest={canRequestBudget}
-          auteur={auteur}
+        <AocPendingPanel
+          titre="Budget du département"
+          description="Les enveloppes, recettes et dépenses doivent être chargées et enregistrées dans AOC. Le formulaire restera indisponible tant que l’API correspondante n’existe pas."
         />
       )}
 
       {activeTab === 'rapports' && departementId && (
-        <RapportsPanel
-          departementId={departementId}
-          nomDepartement={departement.nom}
-          destinataires={destinataires}
-          canWrite={canWriteRapports}
-          canConsolidate={permissions.includes(PERMISSIONS.RAPPORTS_CONSOLIDATE)}
-          consolidationIds={ledDepartementIds.length ? ledDepartementIds : [departementId]}
-          auteur={auteur}
+        <AocPendingPanel
+          titre="Rapports du département"
+          description="La liste et la transmission des rapports utilisent encore un store temporaire. Ces actions reprendront après l’ajout des endpoints et de la persistance AOC."
         />
       )}
 
