@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, User, UserPlus, UserRound, Users } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
@@ -6,24 +6,15 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
-import { ActivitesPanel } from '@/features/departements/ActivitesPanel'
+import { AocPendingPanel } from '@/features/departements/AocPendingPanel'
 import { DepartementBanner } from '@/features/departements/banner'
-import { BudgetCards } from '@/features/departements/BudgetCards'
-import { BudgetPanel } from '@/features/departements/BudgetPanel'
-import {
-  ChartPanel,
-  EvolutionActivitesChart,
-  EvolutionMembresChart,
-  PresenceMembresChart,
-} from '@/features/departements/charts'
+import { ChartPanel, EvolutionMembresChart, PresenceMembresChart } from '@/features/departements/charts'
 import { EquipePanel } from '@/features/departements/EquipePanel'
 import { DepartementLoading } from '@/features/departements/loading'
 import { personneName } from '@/features/departements/personneName'
-import { tauxPresenceMembres } from '@/features/departements/presence'
 import { FeuillePresence } from '@/features/sprint1/FeuillePresence'
 import { useFeuillePresence } from '@/features/sprint1/hooks'
 import { tauxDepuisPresences } from '@/features/sprint1/presence'
-import { RapportsPanel } from '@/features/departements/RapportsPanel'
 import { StatCard } from '@/features/departements/StatCard'
 import { useAccessScope } from '@/features/auth/accessScope'
 import { useUnitPageAccess } from '@/features/auth/unitPageAccess'
@@ -33,14 +24,8 @@ import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import type { AffectationFamille, Personne } from '@/types'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { usePersonnes, usePersonnesFamilles } from '@/features/personnes/hooks'
-import {
-  activitesFamilleApi,
-  getActivitesFamilleVersion,
-  listActivitesFamille,
-  subscribeActivitesFamille,
-} from './activites'
-import { evolutionActivites, evolutionFamille } from './evolution'
-import { useAssignPersonneFamille, useFamille, useFamilles, useUnassignPersonneFamille } from './hooks'
+import { evolutionFamille } from './evolution'
+import { useAssignPersonneFamille, useFamille, useUnassignPersonneFamille } from './hooks'
 import { isLeadershipRole, roleFamille, ROLES_EQUIPE_FAMILLE, type RoleFamille } from './roles'
 
 const TABS = [
@@ -61,23 +46,14 @@ export function FamilleDetailPage() {
   const [roleDraft, setRoleDraft] = useState<RoleFamille>('Responsable')
   const [selectedPersonneId, setSelectedPersonneId] = useState('')
 
-  useSyncExternalStore(subscribeActivitesFamille, getActivitesFamilleVersion, getActivitesFamilleVersion)
-
   const user = useCurrentUser()
   const permissions = user?.permissions ?? []
-  const { isScoped, ledFamilleIds } = useAccessScope()
+  const { isScoped } = useAccessScope()
   const pageAccess = useUnitPageAccess('famille', familleId, user?.personne.idPersonne)
   const canManageFamilles = useHasPermission(PERMISSIONS.FAMILLES_UPDATE)
 
   const familleQuery = useFamille(familleId)
   const feuilleQuery = useFeuillePresence(familleId)
-  const destinatairesQuery = useFamilles(
-    { page: 1, limit: 100 },
-    permissions.includes(PERMISSIONS.RAPPORTS_READ) ||
-      permissions.includes(PERMISSIONS.FAMILLES_READ) ||
-      permissions.includes(PERMISSIONS.BUDGET_REQUEST) ||
-      permissions.includes(PERMISSIONS.ACTIVITES_CREATE),
-  )
   const personnesQuery = usePersonnes({ page: 1, limit: 100 })
   const personnes = personnesQuery.data?.data ?? []
   const personneIds = useMemo(() => personnes.map((personne) => personne.idPersonne), [personnes])
@@ -112,41 +88,21 @@ export function FamilleDetailPage() {
     (affectation) =>
       affectation.idPersonne === user?.personne.idPersonne && isLeadershipRole(affectation.fonction),
   )
-  const auteur = user
-    ? { idPersonne: user.personne.idPersonne, nom: `${user.personne.prenom} ${user.personne.nom}` }
-    : undefined
-  const destList = destinatairesQuery.data?.data.filter((item) => item.actif) ?? []
-  const destinataires = destList.length
-    ? destList.map((item) => ({ idDepartement: item.idFamille, nom: item.nom }))
-    : familleId && familleQuery.data
-      ? [{ idDepartement: familleId, nom: familleQuery.data.nom }]
-      : []
   const canAssign = leadsHere || (canManageFamilles && !isScoped)
-  const canManageEquipe = useHasPermission(PERMISSIONS.EQUIPES_MANAGE) || leadsHere
-  const canWriteActivites =
+  const canWritePresence =
     useHasPermission(PERMISSIONS.ACTIVITES_CREATE) ||
     useHasPermission(PERMISSIONS.ACTIVITES_UPDATE) ||
-    leadsHere
-  const canRequestBudget = useHasPermission(PERMISSIONS.BUDGET_REQUEST)
-  const canWriteRapports =
-    useHasPermission(PERMISSIONS.RAPPORTS_CREATE) ||
-    useHasPermission(PERMISSIONS.OBJECTIFS_MANAGE) ||
     leadsHere
   const visibleTabs = TABS.filter((item) =>
     pageAccess.canView(item.id, !('permission' in item) || permissions.includes(item.permission)),
   )
   const activeTab = visibleTabs.some((item) => item.id === tab) ? tab : visibleTabs[0]?.id
-  const activites = familleId ? listActivitesFamille(familleId) : []
   const evolution = evolutionFamille(allAffectations)
-  const evolutionActs = evolutionActivites(activites)
   const tauxApi = tauxDepuisPresences(feuilleQuery.data?.presences ?? [])
-  const tauxPresence = tauxApi.length > 0 ? tauxApi : tauxPresenceMembres(activites)
   const chef = membres.find((item) => roleFamille(item.affectation.fonction) === 'Chef')
   const superviseur = membres.find((item) => roleFamille(item.affectation.fonction) === 'Superviseur')
   const hommes = membres.filter((item) => item.personne.sexe === 'M').length
   const femmes = membres.filter((item) => item.personne.sexe === 'F').length
-  const activitesFaites = activites.filter((item) => item.statut === 'faite').length
-  const activitesPlanifiees = activites.filter((item) => item.statut === 'planifiee').length
 
   const candidats = personnes.filter((personne) => {
     if (actives.some((affectation) => affectation.idPersonne === personne.idPersonne)) return false
@@ -316,48 +272,50 @@ export function FamilleDetailPage() {
             />
             <StatCard
               label="Activités"
-              value={activites.length}
-              hint={`${activitesFaites} réalisées · ${activitesPlanifiees} planifiées`}
+              value="—"
+              hint="En attente de l’API AOC"
               icon={CalendarDays}
             />
           </div>
 
           {familleId && permissions.includes(PERMISSIONS.BUDGET_READ) && (
-            <BudgetCards departementId={familleId} hintEnveloppe="Enveloppe de la famille" />
+            <AocPendingPanel
+              titre="Données budgétaires"
+              description="Les montants affichés dans les fiches reposaient sur des exemples temporaires. Le budget sera présenté ici lorsque l’API AOC sera disponible."
+            />
           )}
 
           <div className="grid gap-4 md:grid-cols-2">
             <ChartPanel title="Évolution de la famille" hint="Affectations et retraits sur les 12 derniers mois.">
               <EvolutionMembresChart data={evolution} />
             </ChartPanel>
-            <ChartPanel title="Évolution des activités" hint="Activités planifiées et réalisées chaque mois.">
-              <EvolutionActivitesChart data={evolutionActs} />
-            </ChartPanel>
             <div className="md:col-span-2">
               <ChartPanel
                 title="Taux de présence des membres"
-                hint={
-                  tauxApi.length > 0
-                    ? 'Selon les feuilles de présence des réunions.'
-                    : 'Selon les comptes rendus des activités réalisées.'
-                }
+                hint="À partir des feuilles de présence enregistrées dans AOC."
                 bodyClassName="h-auto min-h-52"
               >
-                <PresenceMembresChart data={tauxPresence} />
+                {feuilleQuery.isLoading ? (
+                  <p className="p-5 text-sm text-slate-500">Chargement des feuilles de présence…</p>
+                ) : feuilleQuery.isError ? (
+                  <Alert variant="error" title="Présences AOC indisponibles">{feuilleQuery.error.message}</Alert>
+                ) : tauxApi.length ? (
+                  <PresenceMembresChart data={tauxApi} />
+                ) : (
+                  <p className="p-5 text-sm text-slate-500">Aucune feuille de présence enregistrée pour cette famille.</p>
+                )}
               </ChartPanel>
             </div>
           </div>
 
-          {familleId && <FeuillePresence familleId={familleId} canWrite={canAssign || canWriteActivites} />}
+          {familleId && <FeuillePresence familleId={familleId} canWrite={canAssign || canWritePresence} />}
         </div>
       )}
 
       {activeTab === 'membres' && familleId && (
         <EquipePanel
-          departementId={familleId}
           membres={membres}
           canAssign={canAssign}
-          canManage={canManageEquipe}
           isScoped={isScoped}
           busy={busy}
           unassigningId={
@@ -374,37 +332,23 @@ export function FamilleDetailPage() {
       )}
 
       {activeTab === 'activites' && familleId && (
-        <ActivitesPanel
-          departementId={familleId}
-          nomDepartement={famille.nom}
-          activites={activites}
-          membres={membres.map((item) => item.personne)}
-          canWrite={canWriteActivites}
-          auteur={auteur}
-          store={activitesFamilleApi}
-          unite="famille"
+        <AocPendingPanel
+          titre="Activités de la famille"
+          description="La création, la liste et les comptes rendus d’activités ne sont pas encore reliés à un endpoint AOC. Les données temporaires et les commandes locales sont masquées pour éviter une fausse confirmation d’enregistrement."
         />
       )}
 
       {activeTab === 'budget' && familleId && (
-        <BudgetPanel
-          departementId={familleId}
-          nomDepartement={famille.nom}
-          canRequest={canRequestBudget}
-          auteur={auteur}
-          unite="famille"
+        <AocPendingPanel
+          titre="Budget de la famille"
+          description="Les enveloppes, recettes et dépenses doivent être chargées et enregistrées dans AOC. Le formulaire restera indisponible tant que l’API correspondante n’existe pas."
         />
       )}
 
       {activeTab === 'rapports' && familleId && (
-        <RapportsPanel
-          departementId={familleId}
-          nomDepartement={famille.nom}
-          destinataires={destinataires}
-          canWrite={canWriteRapports}
-          canConsolidate={permissions.includes(PERMISSIONS.RAPPORTS_CONSOLIDATE)}
-          consolidationIds={ledFamilleIds.length ? ledFamilleIds : [familleId]}
-          auteur={auteur}
+        <AocPendingPanel
+          titre="Rapports de la famille"
+          description="La liste et la transmission des rapports utilisent encore un store temporaire. Ces actions reprendront après l’ajout des endpoints et de la persistance AOC."
         />
       )}
 
