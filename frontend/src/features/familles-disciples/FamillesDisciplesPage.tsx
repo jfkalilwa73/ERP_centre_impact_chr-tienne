@@ -18,7 +18,6 @@ import { syncAlertes } from '@/features/notifications/alertes'
 import { getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, programmationFamilleDisponible, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
 import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDisciples, type FamilleDisciple } from './api'
 import { FamilleDiscipleOperations, GraphiqueCroissanceFamille } from './FamilleDiscipleOperations'
-import { listerNouveauxIntegres, subscribeNouveauxIntegres, versionNouveauxIntegres } from './integrationNouveaux'
 
 const queryKeys = {
   all: ['familles-disciples'] as const,
@@ -60,8 +59,6 @@ export function FamillesDisciplesPage() {
   const pastoralRole = isPastoralRole(user)
   const peutCreer = useHasPermission(PERMISSIONS.FAMILLES_CREATE) || pastoralRole
   const peutProgrammer = useHasPermission(PERMISSIONS.FAMILLES_UPDATE) || pastoralRole || peutCreer
-  useSyncExternalStore(subscribeNouveauxIntegres, versionNouveauxIntegres, versionNouveauxIntegres)
-  const nouveauxIntegres = listerNouveauxIntegres()
   const detailQueries = useQueries({
     queries: families.map((family) => ({
       queryKey: queryKeys.detail(family.idFamilleDisciple),
@@ -102,7 +99,7 @@ export function FamillesDisciplesPage() {
     )
     const prets = checklist.filter((item) => item.pret).length
     const totalChecklist = checklist.length
-    const nouveaux = nouveauxIntegres.filter((item) => item.idFamilleDisciple === family.idFamilleDisciple && !item.adhesionConfirmee)
+    const nouveaux = composition.filter((member) => member.nouveauVenu)
     const couverture = family.nbDepartementsActifsTotal
       ? Math.round(((family.nbDepartementsRepresentes ?? 0) / family.nbDepartementsActifsTotal) * 100)
       : 0
@@ -137,10 +134,8 @@ export function FamillesDisciplesPage() {
     : 0
   const creationMutation = useMutation({
     mutationFn: () => creerFamilleDisciple({ nom: nomNouvelleFamille.trim(), periodeDebut: dateDebutNouvelleFamille }),
-    onSuccess: async (famille) => {
-      setMessageCreation(famille.modeSimulation
-        ? 'Famille créée en mode local : elle est conservée dans ce navigateur, sans être enregistrée sur le serveur.'
-        : 'Famille créée.')
+    onSuccess: async () => {
+      setMessageCreation('Famille créée et enregistrée.')
       await queryClient.invalidateQueries({ queryKey: queryKeys.all })
       setCreationOuverte(false)
       setNomNouvelleFamille('')

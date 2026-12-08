@@ -15,7 +15,6 @@ import { useDepartements } from '@/features/departements/hooks'
 import { isPastoralRole } from '@/features/auth/orgRoles'
 import { useCurrentUser } from '@/stores/authStore'
 import { syncAlertes } from '@/features/notifications/alertes'
-import { confirmerAdhesionNouveauIntegre, listerNouveauxIntegres, subscribeNouveauxIntegres, versionNouveauxIntegres } from './integrationNouveaux'
 import type { Personne } from '@/types'
 import {
   admettreNouveauVenu,
@@ -30,7 +29,6 @@ import {
   type CompositionFamilleDisciple,
   type FamilleDisciple,
   type StatutPresenceDisciple,
-  type SuiviPresenceCulte,
   type SuiviPresenceDisciple,
   type TypeCulte,
   retirerMembreFamille,
@@ -56,14 +54,6 @@ const PRESENCE_LABELS_COURTES: Record<StatutPresenceDisciple, string> = {
   present: 'Présent',
   absent: 'Absent',
   excuse: 'Excusé',
-}
-
-type RapportAudit = {
-  cle: string
-  titre: string
-  dateCulte: string
-  typeCulte: TypeCulte
-  suivi: SuiviPresenceCulte
 }
 
 function dateLocale() {
@@ -110,11 +100,7 @@ function AdmissionNouveauVenuDialog({
   const [personneId, setPersonneId] = useState('')
   const [dateAccueil, setDateAccueil] = useState(dateLocale())
   const personnesQuery = usePersonnes({ page: 1, limit: 100 }, open)
-  const personnes = personnesQuery.data?.data ?? [
-    { idPersonne: 'simulation-personne-mireille', prenom: 'Mireille', nom: 'Kalala' },
-    { idPersonne: 'simulation-personne-joseph', prenom: 'Joseph', nom: 'Tshibangu' },
-    { idPersonne: 'simulation-personne-anne', prenom: 'Anne', nom: 'Beya' },
-  ]
+  const personnes = personnesQuery.data?.data ?? []
   const admission = useMutation({
     mutationFn: () => {
       const personne = personnes.find((item) => item.idPersonne === personneId)
@@ -154,7 +140,8 @@ function AdmissionNouveauVenuDialog({
           }}
         >
           {admission.isError && <Alert variant="error" title="Admission impossible">{admission.error.message}</Alert>}
-          {personnesQuery.isError && !personnesQuery.data && <Alert variant="info" title="Personnes de démonstration">Le catalogue de personnes est indisponible ; des profils de simulation sont proposés.</Alert>}
+          {personnesQuery.isLoading && <p role="status" className="text-sm text-slate-600">Chargement du répertoire des personnes…</p>}
+          {personnesQuery.isError && <Alert variant="error" title="Répertoire des personnes indisponible">{personnesQuery.error.message}</Alert>}
           <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">
             Rechercher une personne
             <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom ou prénom" />
@@ -173,7 +160,7 @@ function AdmissionNouveauVenuDialog({
           </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>Annuler</Button>
-            <Button type="submit" isLoading={admission.isPending} disabled={!dateAccueil || !personneId}>
+            <Button type="submit" isLoading={admission.isPending} disabled={!dateAccueil || !personneId || !personnesQuery.isSuccess}>
               <UserPlus className="size-4" />Rattacher le membre
             </Button>
           </div>
@@ -186,7 +173,7 @@ function AdmissionNouveauVenuDialog({
 function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple; onAdmettre: () => void }) {
   const membres = famille.compositions ?? []
   const queryClient = useQueryClient()
-  const [vue, setVue] = useState<'eglise' | 'integration'>('eglise')
+  const [vue, setVue] = useState<'eglise' | 'nouveaux'>('eglise')
   const [membreARetirer, setMembreARetirer] = useState<CompositionFamilleDisciple | null>(null)
   const [membreAEditer, setMembreAEditer] = useState<CompositionFamilleDisciple | null>(null)
   const [nouveauVenuEdition, setNouveauVenuEdition] = useState(true)
@@ -195,25 +182,9 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
   const [departementFiltre, setDepartementFiltre] = useState('')
   const [familleImpactFiltre, setFamilleImpactFiltre] = useState('')
   const [situationEgliseFiltre, setSituationEgliseFiltre] = useState('')
-  useSyncExternalStore(subscribeNouveauxIntegres, versionNouveauxIntegres, versionNouveauxIntegres)
-  const nouveauxIntegres = listerNouveauxIntegres(famille.idFamilleDisciple)
-  const lignesIntegrees: CompositionFamilleDisciple[] = nouveauxIntegres.map((nouveau) => ({
-    idComposition: nouveau.id,
-    idMembre: nouveau.id,
-    prenom: nouveau.prenom,
-    nom: nouveau.nom,
-    telephone: nouveau.telephone,
-    nouveauVenu: true,
-    dateAccueil: nouveau.dateAccueil,
-    commentaireIntegration: nouveau.commentaire,
-    adhesionConfirmee: nouveau.adhesionConfirmee,
-    departementOrigineId: nouveau.idDepartementIntegration,
-    departementOrigineNom: nouveau.nomDepartementIntegration,
-    actif: true,
-  }))
   const lignesDeLaVue = vue === 'eglise'
     ? membres.filter((membre) => !membre.nouveauVenu)
-    : [...membres.filter((membre) => membre.nouveauVenu), ...lignesIntegrees]
+    : membres.filter((membre) => membre.nouveauVenu)
   const personneIds = [...new Set(membres.map((membre) => membre.idPersonne).filter((id): id is string => Boolean(id)))]
   const affectationsFamilleQueries = usePersonnesFamilles(personneIds, false)
   const affectationsFamille = affectationsFamilleQueries.flatMap((query) => query.data ?? [])
@@ -274,7 +245,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
           <div role="tablist" aria-label="Type de personne suivie" className="flex flex-wrap gap-2">
             <button type="button" role="tab" aria-selected={vue === 'eglise'} onClick={() => { setVue('eglise'); setSituationEgliseFiltre('') }} className={`rounded-lg px-3 py-2 text-sm font-medium ${vue === 'eglise' ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-50'}`}>Membres déjà à l’église ({membres.filter((item) => !item.nouveauVenu).length})</button>
-            <button type="button" role="tab" aria-selected={vue === 'integration'} onClick={() => { setVue('integration'); setSituationEgliseFiltre('') }} className={`rounded-lg px-3 py-2 text-sm font-medium ${vue === 'integration' ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-50'}`}>Nouveaux accueillis par l’Intégration ({membres.filter((item) => item.nouveauVenu).length + lignesIntegrees.length})</button>
+            <button type="button" role="tab" aria-selected={vue === 'nouveaux'} onClick={() => { setVue('nouveaux'); setSituationEgliseFiltre('') }} className={`rounded-lg px-3 py-2 text-sm font-medium ${vue === 'nouveaux' ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-50'}`}>Nouveaux venus ({membres.filter((item) => item.nouveauVenu).length})</button>
           </div>
           {vue === 'eglise' && <Button type="button" size="sm" className="h-10 whitespace-nowrap px-3 text-sm" onClick={onAdmettre}>
             <UserPlus className="size-4" />Rattacher un membre
@@ -317,7 +288,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
         {membresFiltres.length === 0 ? (
           <div className="p-8 text-center">
             <UsersRound className="mx-auto size-8 text-slate-400" aria-hidden="true" />
-            <p className="mt-3 text-sm text-slate-600">{vue === 'eglise' ? 'Aucun membre de l’église ne correspond à ces critères.' : 'Aucun nouveau accueilli par l’Intégration ne correspond à ces critères.'}</p>
+            <p className="mt-3 text-sm text-slate-600">{vue === 'eglise' ? 'Aucun membre de l’église ne correspond à ces critères.' : 'Aucun nouveau venu enregistré dans cette famille ne correspond à ces critères.'}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -335,9 +306,6 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
                 {membresFiltres.length === 0 ? (
                   <tr><td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">Aucun résultat dans cette liste.</td></tr>
                 ) : membresFiltres.map((membre) => (
-                  (() => {
-                    const visiteur = nouveauxIntegres.find((item) => item.id === membre.idComposition)
-                    return (
                   <tr key={membre.idComposition}>
                     <td className="whitespace-nowrap px-4 py-4 font-medium text-slate-900">
                       {membre.idPersonne ? <Link className="hover:text-brand-700 hover:underline" to={`/personnes/${membre.idPersonne}`}>{[membre.prenom, membre.nom].filter(Boolean).join(' ') || membre.numeroMembre || 'Membre'}</Link> : [membre.prenom, membre.nom].filter(Boolean).join(' ') || membre.numeroMembre || 'Membre'}
@@ -350,17 +318,13 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
                         .join(', ') || 'Aucune famille d’impact'}
                     </td>
                     <td className="px-4 py-4">
-                      {visiteur
-                        ? <div className="flex flex-col items-start gap-1"><Tag tone={visiteur.adhesionConfirmee ? 'blue' : 'green'}>{visiteur.adhesionConfirmee ? 'Adhésion confirmée · fiche à créer' : 'Nouveau accueilli par l’Intégration'}</Tag><span className="text-xs text-slate-500">Premier accueil : {visiteur.dateAccueil}</span>{visiteur.telephone && <span className="text-xs text-slate-500">{visiteur.telephone}</span>}{visiteur.commentaire && <span className="max-w-xs text-xs text-slate-500">{visiteur.commentaire}</span>}</div>
-                        : membre.nouveauVenu
+                      {membre.nouveauVenu
                           ? <div className="flex flex-col items-start gap-1"><Tag tone="green">Nouveau venu</Tag><span className="text-xs text-slate-500">Entrée dans la famille : {membre.dateAccueil || 'date à préciser'}</span></div>
                         : <Tag title="Personne déjà membre de l’église avant son rattachement à cette famille.">Déjà membre de l’église</Tag>}
                     </td>
                     <td className="px-3 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                        {visiteur ? (visiteur.adhesionConfirmee
-                          ? <span className="text-xs font-medium text-amber-800">Notification envoyée</span>
-                          : <Button type="button" size="sm" className="px-2" onClick={() => { confirmerAdhesionNouveauIntegre(visiteur.id); syncAlertes() }}><Check className="size-4" />Confirme devenir membre</Button>) : <>
+                        <>
                           <Button type="button" size="sm" className="px-2" variant="secondary" title="Modifier la situation à l’église et le suivi familial" aria-label={`Modifier les statuts de ${membre.prenom ?? ''} ${membre.nom ?? ''}`} onClick={() => {
                             setMembreAEditer(membre)
                             setNouveauVenuEdition(Boolean(membre.nouveauVenu))
@@ -372,12 +336,10 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
                           <Button type="button" size="sm" className="px-2" variant="secondary" title="Retirer de la famille" aria-label={`Retirer ${membre.prenom ?? ''} ${membre.nom ?? ''} de la famille`} onClick={() => { setMembreARetirer(membre); retrait.reset() }}>
                             <UserMinus className="size-4" />Retirer
                           </Button>
-                        </>}
+                        </>
                       </div>
                     </td>
                   </tr>
-                    )
-                  })()
                 ))}
               </tbody>
             </table>
@@ -629,14 +591,12 @@ function SuiviCultesPanel({
   onDateCulteChange,
   typeCulte,
   onTypeCulteChange,
-  onSaved,
 }: {
   familleId: string
   dateCulte: string
   onDateCulteChange: (date: string) => void
   typeCulte: TypeCulte
   onTypeCulteChange: (type: TypeCulte) => void
-  onSaved: (suivi: SuiviPresenceCulte) => void
 }) {
   const queryClient = useQueryClient()
   const [membres, setMembres] = useState<SuiviPresenceDisciple[]>([])
@@ -670,7 +630,6 @@ function SuiviCultesPanel({
       setMessageActionMasse('')
       queryClient.setQueryData(['familles-disciples', familleId, 'presences', typeCulte, dateCulte], resultat)
       void queryClient.invalidateQueries({ queryKey: ['familles-disciples', familleId, 'presences'] })
-      onSaved(resultat)
     },
   })
   const nouveaux = membres.filter((membre) => membre.nouveauVenu)
@@ -919,112 +878,13 @@ function SuiviCultesPanel({
   )
 }
 
-function RapportAuditPanel({ rapports }: { rapports: RapportAudit[] }) {
-  const [rapportOuvert, setRapportOuvert] = useState<RapportAudit | null>(null)
-  const [rechercheMembre, setRechercheMembre] = useState('')
-  const [filtrePresence, setFiltrePresence] = useState('tous')
-  const membres = rapportOuvert?.suivi.membres ?? []
-  const termeRecherche = normaliserRecherche(rechercheMembre)
-  const membresFiltres = membres.filter((membre) => {
-    const texte = normaliserRecherche([
-      membre.prenom,
-      membre.nom,
-      membre.justificationAbsence,
-      PRESENCE_LABELS_COURTES[membre.statutPresence],
-    ].filter(Boolean).join(' '))
-    const correspondRecherche = !termeRecherche || texte.includes(termeRecherche)
-    const correspondFiltre = filtrePresence === 'tous'
-      || (filtrePresence === 'nouveaux' && membre.nouveauVenu)
-      || (filtrePresence === 'present' && membre.statutPresence === 'present')
-      || (filtrePresence === 'absent' && membre.statutPresence === 'absent')
-      || (filtrePresence === 'excuse' && membre.statutPresence === 'excuse')
-      || (filtrePresence === 'a_confirmer' && membre.statutPresence === 'a_confirmer')
-    return correspondRecherche && correspondFiltre
-  })
-
-  function ouvrirRapport(rapport: RapportAudit) {
-    setRapportOuvert(rapport)
-    setRechercheMembre('')
-    setFiltrePresence('tous')
-  }
-
+function RapportAuditPanel() {
   return (
-    <>
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {rapports.length === 0 ? (
-          <p className="p-6 text-center text-sm text-slate-600">Aucun rapport dans cette session. Enregistre un suivi de culte pour le générer.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {rapports.map((rapport) => (
-              <li key={rapport.cle}>
-                <button type="button" onClick={() => ouvrirRapport(rapport)} className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-600">
-                  <span>
-                    <span className="block font-semibold text-slate-900">{rapport.titre}</span>
-                    <span className="mt-1 block text-sm text-slate-500">{dateLisible(rapport.dateCulte)}</span>
-                  </span>
-                  <ChevronRight className="size-5 shrink-0 text-slate-400" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <Dialog open={Boolean(rapportOuvert)} onOpenChange={(open) => { if (!open) setRapportOuvert(null) }}>
-        {rapportOuvert && (
-          <DialogContent
-            title={rapportOuvert.titre}
-            description={dateLisible(rapportOuvert.dateCulte) ?? rapportOuvert.dateCulte}
-            className="max-w-6xl"
-          >
-            <div className="grid gap-3 sm:grid-cols-[minmax(15rem,1fr)_minmax(13rem,0.6fr)]">
-              <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
-                Rechercher une personne ou un rapport
-                <Input type="search" value={rechercheMembre} onChange={(event) => setRechercheMembre(event.target.value)} placeholder="Nom ou justification" />
-              </label>
-              <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
-                Filtrer la liste
-                <Select value={filtrePresence} onChange={(event) => setFiltrePresence(event.target.value)}>
-                  <option value="tous">Toutes les personnes</option>
-                  <option value="nouveaux">Nouveaux venus</option>
-                  <option value="present">Présents</option>
-                  <option value="absent">Absents</option>
-                  <option value="excuse">Excusés</option>
-                  <option value="a_confirmer">À confirmer</option>
-                </Select>
-              </label>
-            </div>
-            <div className="mt-4 max-h-[56vh] overflow-auto rounded-xl border border-slate-200">
-              {membresFiltres.length === 0 ? (
-                <p className="p-6 text-center text-sm text-slate-600">Aucun résultat pour ces filtres.</p>
-              ) : (
-                <table className="w-full min-w-[850px] text-left text-sm">
-                  <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th scope="col" className="px-4 py-3 font-semibold">Personne</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Situation à l’église</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Présence</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Dimanche suivant</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Rapport / justification</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {membresFiltres.map((membre) => (
-                      <tr key={membre.idPersonne}>
-                        <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">{membre.prenom} {membre.nom}</td>
-                        <td className="px-4 py-3">{membre.nouveauVenu ? <Tag tone="green">Nouveau venu</Tag> : 'Déjà membre de l’église'}</td>
-                        <td className="px-4 py-3"><Tag tone={membre.statutPresence === 'present' ? 'green' : membre.statutPresence === 'a_confirmer' ? 'blue' : 'amber'}>{PRESENCE_LABELS_COURTES[membre.statutPresence]}</Tag></td>
-                        <td className="px-4 py-3">{membre.nouveauVenu ? membre.presenceDimancheSuivant === true ? 'Confirmée' : membre.presenceDimancheSuivant === false ? 'Non confirmée' : 'À confirmer' : '—'}</td>
-                        <td className="max-w-sm px-4 py-3 text-slate-600">{membre.justificationAbsence?.trim() || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </DialogContent>
-        )}
-      </Dialog>
-    </>
+    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <Alert variant="warning" title="Historique des rapports en attente de l’API AOC">
+        Le suivi des présences peut être enregistré par l’API, mais l’API ne fournit pas encore l’historique des rapports. Cette liste et son détail resteront indisponibles jusqu’à ce que le backend expose les rapports enregistrés.
+      </Alert>
+    </section>
   )
 }
 
@@ -1155,29 +1015,12 @@ export function FamilleDiscipleOperations({
     () => getFamilleProgrammee(datePreparationCulte),
     () => '',
   )
-  const [rapportsAudit, setRapportsAudit] = useState<RapportAudit[]>([])
   const tabs = [
     { id: 'membres' as const, label: 'Membres et accueil' },
     { id: 'suivi' as const, label: 'Suivi des cultes' },
     { id: 'preparation' as const, label: 'Préparation du culte' },
     { id: 'audit' as const, label: 'Rapport d’audit' },
   ]
-
-  function enregistrerRapport(suivi: SuiviPresenceCulte) {
-    const cle = `${suivi.dateCulte}:${suivi.typeCulte}`
-    const libelleCulte = SERVICES_CULTE.find((culte) => culte.id === suivi.typeCulte)?.label.toLowerCase() ?? 'culte'
-    const rapport: RapportAudit = {
-      cle,
-      titre: `Rapport du culte du ${libelleCulte}`,
-      dateCulte: suivi.dateCulte,
-      typeCulte: suivi.typeCulte,
-      suivi,
-    }
-    setRapportsAudit((courants) => [rapport, ...courants.filter((item) => item.cle !== cle)])
-    setDateCulte(suivi.dateCulte)
-    setTypeCulte(suivi.typeCulte)
-    setSection('audit')
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -1189,9 +1032,9 @@ export function FamilleDiscipleOperations({
         ))}
       </div>
       {section === 'membres' && <FamilleMembresPanel famille={famille} onAdmettre={() => setAdmissionOpen(true)} />}
-      {section === 'suivi' && <SuiviCultesPanel familleId={famille.idFamilleDisciple} dateCulte={dateCulte} onDateCulteChange={setDateCulte} typeCulte={typeCulte} onTypeCulteChange={setTypeCulte} onSaved={enregistrerRapport} />}
+      {section === 'suivi' && <SuiviCultesPanel familleId={famille.idFamilleDisciple} dateCulte={dateCulte} onDateCulteChange={setDateCulte} typeCulte={typeCulte} onTypeCulteChange={setTypeCulte} />}
       {section === 'preparation' && <PreparationCultePanel familleId={famille.idFamilleDisciple} dateCulte={datePreparationCulte} onDateCulteChange={changerDatePreparationCulte} familleProgrammee={familleProgrammeeId === famille.idFamilleDisciple} />}
-      {section === 'audit' && <RapportAuditPanel rapports={rapportsAudit} />}
+      {section === 'audit' && <RapportAuditPanel />}
       <AdmissionNouveauVenuDialog famille={famille} open={admissionOpen} onOpenChange={setAdmissionOpen} />
     </div>
   )
