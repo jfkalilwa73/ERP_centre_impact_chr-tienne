@@ -433,11 +433,13 @@ export function PersonneDetailPage() {
   const onEdit = async (values: PersonneEditFormValues) => {
     if (!personne) return
     setEditError(undefined)
+    let ficheEnregistree = false
     try {
       await updateMutation.mutateAsync({
         personneId: personne.idPersonne,
         payload: toPersonneUpdate(values),
       })
+      ficheEnregistree = true
       const nextFamilyId = values.idFamille || undefined
       if (currentFamilleId !== nextFamilyId) {
         if (currentFamilleId) await unassignFamilleMutation.mutateAsync(currentFamilleId)
@@ -448,7 +450,12 @@ export function PersonneDetailPage() {
       setEditOpen(false)
       showSuccessFeedback('La fiche de la personne a bien été mise à jour.')
     } catch (error) {
-      setEditError(error instanceof Error ? error.message : 'Impossible d’enregistrer les modifications.')
+      const detail = error instanceof Error ? error.message : 'Erreur inconnue.'
+      setEditError(
+        ficheEnregistree
+          ? `La fiche est enregistrée, mais le changement de famille a échoué. Vérifie l’affectation avant de réessayer. ${detail}`
+          : `Les modifications de la fiche n’ont pas été enregistrées. ${detail}`,
+      )
     }
   }
 
