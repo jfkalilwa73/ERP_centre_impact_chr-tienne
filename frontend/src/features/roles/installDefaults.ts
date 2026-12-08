@@ -10,6 +10,16 @@ export type InstallDefaultRolesResult = {
   rolePermissionsAdded: number
 }
 
+export class InstallDefaultRolesPartialError extends Error {
+  constructor(
+    message: string,
+    readonly progress: InstallDefaultRolesResult,
+  ) {
+    super(message)
+    this.name = 'InstallDefaultRolesPartialError'
+  }
+}
+
 function normalizeRoleName(value: string) {
   return value
     .normalize('NFD')
@@ -63,56 +73,65 @@ export async function installDefaultRoles(): Promise<InstallDefaultRolesResult> 
     if (legacyMatches[0]) roleMatches.set(template.idRole, legacyMatches[0])
   }
 
-  let permissionsCreated = 0
-  let rolesCreated = 0
-  let rolesReused = 0
-  let rolePermissionsAdded = 0
-
-  for (const template of seedPermissions) {
-    if (permissionsByCode.has(template.code)) continue
-    const permission = await createPermission({
-      code: template.code,
-      module: template.module,
-      action: template.action,
-      description: template.description,
-      actif: template.actif,
-    })
-    permissionsByCode.set(permission.code, permission)
-    permissionsCreated += 1
+  const progress: InstallDefaultRolesResult = {
+    permissionsCreated: 0,
+    rolesCreated: 0,
+    rolesReused: 0,
+    rolePermissionsAdded: 0,
   }
 
-  for (const template of seedRoles) {
-    let role = roleMatches.get(template.idRole)
-    if (!role) {
-      role = await createRole({
+  try {
+    for (const template of seedPermissions) {
+      if (permissionsByCode.has(template.code)) continue
+      const permission = await createPermission({
         code: template.code,
-        nom: template.nom,
+        module: template.module,
+        action: template.action,
         description: template.description,
-        niveauConfidentialite: template.niveauConfidentialite,
         actif: template.actif,
       })
-      roleMatches.set(template.idRole, role)
-      rolesCreated += 1
-    } else {
-      rolesReused += 1
+      permissionsByCode.set(permission.code, permission)
+      progress.permissionsCreated += 1
     }
 
-    const assigned = await listRolePermissions(role.idRole)
-    const assignedCodes = new Set(assigned.map((permission) => permission.code))
-    const desiredCodes = seedRolePermissions
-      .filter((link) => link.idRole === template.idRole)
-      .map((link) => seedPermissionById.get(link.idPermission)?.code)
-      .filter((code): code is string => Boolean(code))
+    for (const template of seedRoles) {
+      let role = roleMatches.get(template.idRole)
+      if (!role) {
+        role = await createRole({
+          code: template.code,
+          nom: template.nom,
+          description: template.description,
+          niveauConfidentialite: template.niveauConfidentialite,
+          actif: template.actif,
+        })
+        roleMatches.set(template.idRole, role)
+        progress.rolesCreated += 1
+      } else {
+        progress.rolesReused += 1
+      }
 
-    for (const code of desiredCodes) {
-      if (assignedCodes.has(code)) continue
-      const permission = permissionsByCode.get(code)
-      if (!permission) continue
-      await assignPermissionToRole(role.idRole, { idPermission: permission.idPermission })
-      assignedCodes.add(code)
-      rolePermissionsAdded += 1
+      const assigned = await listRolePermissions(role.idRole)
+      const assignedCodes = new Set(assigned.map((permission) => permission.code))
+      const desiredCodes = seedRolePermissions
+        .filter((link) => link.idRole === template.idRole)
+        .map((link) => seedPermissionById.get(link.idPermission)?.code)
+        .filter((code): code is string => Boolean(code))
+
+      for (const code of desiredCodes) {
+        if (assignedCodes.has(code)) continue
+        const permission = permissionsByCode.get(code)
+        if (!permission) continue
+        await assignPermissionToRole(role.idRole, { idPermission: permission.idPermission })
+        assignedCodes.add(code)
+        progress.rolePermissionsAdded += 1
+      }
     }
+  } catch (error) {
+    throw new InstallDefaultRolesPartialError(
+      error instanceof Error ? error.message : 'Une erreur inattendue est survenue.',
+      progress,
+    )
   }
 
-  return { rolesCreated, rolesReused, permissionsCreated, rolePermissionsAdded }
+  return progress
 }

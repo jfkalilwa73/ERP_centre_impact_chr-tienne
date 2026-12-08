@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/Input'
 import { PERMISSIONS } from '@/lib/permissions'
 import { useHasPermission } from '@/stores/authStore'
 import type { Role } from '@/types'
+import { InstallDefaultRolesPartialError } from './installDefaults'
 import { RoleFormDialog } from './RoleFormDialog'
 import {
   useCreateRole,
@@ -130,8 +131,30 @@ export function RolesPage() {
         </Alert>
       )}
       {installDefaultsMutation.isError && (
-        <Alert variant="error" title="Installation des rôles impossible">
-          {installDefaultsMutation.error.message}
+        <Alert
+          variant="error"
+          title={
+            installDefaultsMutation.error instanceof InstallDefaultRolesPartialError
+              ? 'Installation interrompue'
+              : 'Installation des rôles impossible'
+          }
+        >
+          {installDefaultsMutation.error instanceof InstallDefaultRolesPartialError ? (
+            <div className="space-y-2">
+              <p>{installDefaultsMutation.error.message}</p>
+              <p>
+                L’API a confirmé {installDefaultsMutation.error.progress.permissionsCreated} permission(s) créée(s),{' '}
+                {installDefaultsMutation.error.progress.rolesCreated} rôle(s) créé(s) et{' '}
+                {installDefaultsMutation.error.progress.rolePermissionsAdded} droit(s) associé(s) avant l’erreur.
+                Une dernière requête a aussi pu aboutir sans confirmation.
+              </p>
+              <p>
+                Relancez l’installation pour reprendre : elle relit les éléments déjà présents et conserve les droits personnalisés.
+              </p>
+            </div>
+          ) : (
+            installDefaultsMutation.error.message
+          )}
         </Alert>
       )}
 

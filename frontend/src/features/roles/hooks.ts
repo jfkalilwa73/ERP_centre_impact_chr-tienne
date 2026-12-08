@@ -111,8 +111,9 @@ export function useInstallDefaultRoles() {
 
   return useMutation({
     mutationFn: installDefaultRoles,
-    onSuccess: () => {
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: roleKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ['permissions'] })
       invalidateCurrentUser(queryClient)
     },
   })
