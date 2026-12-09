@@ -11,12 +11,15 @@ export type InstallDefaultRolesResult = {
 }
 
 export class InstallDefaultRolesPartialError extends Error {
+  readonly progress: InstallDefaultRolesResult
+
   constructor(
     message: string,
-    readonly progress: InstallDefaultRolesResult,
+    progress: InstallDefaultRolesResult,
   ) {
     super(message)
     this.name = 'InstallDefaultRolesPartialError'
+    this.progress = progress
   }
 }
 
