@@ -158,6 +158,18 @@ export function DepartementDetailPage() {
     )
   }
 
+  if (pageAccess.isLoading) {
+    return <DepartementLoading label="Vérification des accès du département…" />
+  }
+
+  if (pageAccess.error) {
+    return (
+      <Alert variant="error" title="Impossible de vérifier les accès du département">
+        {pageAccess.error instanceof Error ? pageAccess.error.message : 'Rechargez la page ou contactez un administrateur.'}
+      </Alert>
+    )
+  }
+
   if (departementQuery.isError || !departementQuery.data) {
     return (
       <div className="flex flex-col gap-4">

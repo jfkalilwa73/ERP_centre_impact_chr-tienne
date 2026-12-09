@@ -51,11 +51,11 @@ export function usePersonne(personneId: string | undefined) {
   })
 }
 
-export function usePersonneAffectations(personneId: string | undefined) {
+export function usePersonneAffectations(personneId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: personneKeys.affectations(personneId ?? ''),
     queryFn: () => listPersonneDepartements(personneId!),
-    enabled: Boolean(personneId),
+    enabled: Boolean(personneId) && enabled,
   })
 }
 
@@ -141,11 +141,11 @@ export function useUnassignDepartement(personneId: string) {
   })
 }
 
-export function usePersonneFamilles(personneId: string | undefined) {
+export function usePersonneFamilles(personneId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: personneKeys.familles(personneId ?? ''),
     queryFn: () => listPersonneFamilles(personneId!),
-    enabled: Boolean(personneId),
+    enabled: Boolean(personneId) && enabled,
   })
 }
 
