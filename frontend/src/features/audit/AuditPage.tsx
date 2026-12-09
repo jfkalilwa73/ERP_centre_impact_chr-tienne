@@ -10,6 +10,25 @@ import { useAuditLogs } from './hooks'
 import { entiteTypeLabels, labelAction, labelEntiteType } from './labels'
 
 const PAGE_SIZE = 20
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+
+type AuditFilters = {
+  action: string
+  entiteType: string
+  compteId: string
+  entiteId: string
+  depuis: string
+  jusqua: string
+}
+
+const EMPTY_FILTERS: AuditFilters = {
+  action: '',
+  entiteType: '',
+  compteId: '',
+  entiteId: '',
+  depuis: '',
+  jusqua: '',
+}
 
 function formatDateTime(value: string) {
   return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(
@@ -18,19 +37,23 @@ function formatDateTime(value: string) {
 }
 
 export function AuditPage() {
-  const [actionFilter, setActionFilter] = useState('')
-  const [submittedAction, setSubmittedAction] = useState('')
-  const [entiteType, setEntiteType] = useState('')
+  const [draftFilters, setDraftFilters] = useState<AuditFilters>(EMPTY_FILTERS)
+  const [activeFilters, setActiveFilters] = useState<AuditFilters>(EMPTY_FILTERS)
+  const [filterError, setFilterError] = useState('')
   const [page, setPage] = useState(1)
 
   const listParams = useMemo(
     () => ({
       page,
       limit: PAGE_SIZE,
-      action: submittedAction || undefined,
-      entiteType: entiteType || undefined,
+      action: activeFilters.action || undefined,
+      entiteType: activeFilters.entiteType || undefined,
+      compteId: activeFilters.compteId || undefined,
+      entiteId: activeFilters.entiteId || undefined,
+      depuis: activeFilters.depuis || undefined,
+      jusqua: activeFilters.jusqua ? `${activeFilters.jusqua} 23:59:59.999999` : undefined,
     }),
-    [entiteType, page, submittedAction],
+    [activeFilters, page],
   )
   const logsQuery = useAuditLogs(listParams)
 
@@ -40,8 +63,32 @@ export function AuditPage() {
 
   const handleSearch = (event: FormEvent) => {
     event.preventDefault()
+    const filters = {
+      ...draftFilters,
+      action: draftFilters.action.trim(),
+      compteId: draftFilters.compteId.trim(),
+      entiteId: draftFilters.entiteId.trim(),
+    }
+
+    if (filters.depuis && filters.jusqua && filters.jusqua < filters.depuis) {
+      setFilterError("La date de fin doit être égale ou postérieure à la date de début.")
+      return
+    }
+    if (filters.entiteId && !UUID_PATTERN.test(filters.entiteId)) {
+      setFilterError("L’identifiant d’entité doit être un UUID valide.")
+      return
+    }
+
+    setFilterError('')
     setPage(1)
-    setSubmittedAction(actionFilter.trim())
+    setActiveFilters(filters)
+  }
+
+  const handleReset = () => {
+    setDraftFilters(EMPTY_FILTERS)
+    setActiveFilters(EMPTY_FILTERS)
+    setFilterError('')
+    setPage(1)
   }
 
   return (
@@ -53,39 +100,119 @@ export function AuditPage() {
         </p>
       </div>
 
-      <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative max-w-sm flex-1">
-          <Search
-            className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-slate-400"
-            aria-hidden="true"
-          />
-          <Input
-            value={actionFilter}
-            onChange={(event) => setActionFilter(event.target.value)}
-            placeholder="Filtrer par action (ex. SITE_CREATED)"
-            aria-label="Filtrer par action"
-            className="pl-9"
-          />
+      <form
+        onSubmit={handleSearch}
+        className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4"
+      >
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div>
+            <label htmlFor="audit-action" className="mb-1 block text-sm font-medium text-slate-700">
+              Action
+            </label>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-slate-400"
+                aria-hidden="true"
+              />
+              <Input
+                id="audit-action"
+                value={draftFilters.action}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({ ...current, action: event.target.value }))
+                }
+                placeholder="Ex. SITE_CREATED"
+                maxLength={50}
+                className="pl-9"
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="audit-entity-type" className="mb-1 block text-sm font-medium text-slate-700">
+              Type d’entité
+            </label>
+            <Select
+              id="audit-entity-type"
+              value={draftFilters.entiteType}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, entiteType: event.target.value }))
+              }
+            >
+              <option value="">Tous les types</option>
+              {Object.entries(entiteTypeLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <label htmlFor="audit-account-id" className="mb-1 block text-sm font-medium text-slate-700">
+              Identifiant du compte
+            </label>
+            <Input
+              id="audit-account-id"
+              value={draftFilters.compteId}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, compteId: event.target.value }))
+              }
+              placeholder="ID du compte"
+              maxLength={40}
+            />
+          </div>
+          <div>
+            <label htmlFor="audit-entity-id" className="mb-1 block text-sm font-medium text-slate-700">
+              Identifiant de l’entité
+            </label>
+            <Input
+              id="audit-entity-id"
+              value={draftFilters.entiteId}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, entiteId: event.target.value }))
+              }
+              placeholder="UUID de l’entité"
+              maxLength={36}
+            />
+          </div>
+          <div>
+            <label htmlFor="audit-from" className="mb-1 block text-sm font-medium text-slate-700">
+              Depuis le
+            </label>
+            <Input
+              id="audit-from"
+              type="date"
+              value={draftFilters.depuis}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, depuis: event.target.value }))
+              }
+            />
+          </div>
+          <div>
+            <label htmlFor="audit-to" className="mb-1 block text-sm font-medium text-slate-700">
+              Jusqu’au
+            </label>
+            <Input
+              id="audit-to"
+              type="date"
+              value={draftFilters.jusqua}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, jusqua: event.target.value }))
+              }
+            />
+          </div>
         </div>
-        <Select
-          value={entiteType}
-          onChange={(event) => {
-            setPage(1)
-            setEntiteType(event.target.value)
-          }}
-          aria-label="Filtrer par type d'entité"
-          className="sm:w-56"
-        >
-          <option value="">Tous les types</option>
-          {Object.entries(entiteTypeLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-        <Button type="submit" variant="secondary">
-          Filtrer
-        </Button>
+        {filterError && (
+          <Alert variant="error" title="Critères de filtre invalides">
+            {filterError}
+          </Alert>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={handleReset}>
+            Réinitialiser
+          </Button>
+          <Button type="submit" variant="secondary">
+            Filtrer
+          </Button>
+        </div>
       </form>
 
       {logsQuery.isError && (
@@ -100,7 +227,7 @@ export function AuditPage() {
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
           <p className="font-medium text-slate-900">Aucune trace</p>
           <p className="mt-1 text-sm text-slate-500">
-            {submittedAction || entiteType
+            {Object.values(activeFilters).some(Boolean)
               ? 'Aucun résultat pour ces critères.'
               : "Aucune trace n'a encore été enregistrée."}
           </p>
