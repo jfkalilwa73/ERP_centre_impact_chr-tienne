@@ -1,14 +1,10 @@
 import { useMemo } from 'react'
-import {
-  getUnitApplicationPageRule,
-  hasUnitApplicationPageRuleForPerson,
-  useUnitPageRulesSnapshot,
-  type ApplicationPageId,
-} from './unitPageAccess'
 import { usePersonneAffectations, usePersonneFamilles } from '@/features/personnes/hooks'
+import { usePersonneUnitPageRules } from '@/features/permissions/unitAccessHooks'
 import { useCurrentUser } from '@/stores/authStore'
 import { canSeeAllUnits, isPastoralRole } from './orgRoles'
 import { canonicalRoleCode, ROLE_CODES } from '@/lib/roleCodes'
+import type { ApplicationPageId } from './unitPageAccess'
 
 function matchesPath(pathname: string, basePath: string) {
   return pathname === basePath || pathname.startsWith(`${basePath}/`)
@@ -36,38 +32,48 @@ export function applicationPageFromPath(pathname: string): ApplicationPageId | n
   return null
 }
 
-/**
- * Combines the application-page grants saved for each active department or family.
- * A global page is available when at least one active unit rule grants it.
- */
+function isNotFound(error: unknown) {
+  return error instanceof Error && 'status' in error && error.status === 404
+}
+
+/** Les droits de pages globales sont lus depuis les règles AOC des unités actives. */
 export function useApplicationPageAccess() {
   const user = useCurrentUser()
   const personneId = user?.personne.idPersonne
-  const departementsQuery = usePersonneAffectations(personneId)
-  const famillesQuery = usePersonneFamilles(personneId)
-  const snapshot = useUnitPageRulesSnapshot()
+  const rulesQuery = usePersonneUnitPageRules(personneId)
+  const rules = rulesQuery.data ?? []
+  const configureReglesGlobales = rules.filter((rule) => rule.pagesApplicationConfigurees)
+  const needsDepartmentMembership = configureReglesGlobales.some((rule) => rule.typeUnite === 'departement')
+  const needsFamilyMembership = configureReglesGlobales.some((rule) => rule.typeUnite === 'famille')
+  const departementsQuery = usePersonneAffectations(personneId, needsDepartmentMembership)
+  const famillesQuery = usePersonneFamilles(personneId, needsFamilyMembership)
 
-  const unitRules = useMemo(() => {
-    if (!personneId) return []
+  const activeDepartmentIds = useMemo(
+    () => new Set((departementsQuery.data ?? []).filter((item) => item.actif).map((item) => item.idDepartement)),
+    [departementsQuery.data],
+  )
+  const activeFamilyIds = useMemo(
+    () => new Set((famillesQuery.data ?? []).filter((item) => item.actif).map((item) => item.idFamille)),
+    [famillesQuery.data],
+  )
+  const activeGlobalRules = configureReglesGlobales.filter((rule) =>
+    rule.typeUnite === 'departement'
+      ? activeDepartmentIds.has(rule.idUnite)
+      : activeFamilyIds.has(rule.idUnite),
+  )
 
-    const departmentRules = (departementsQuery.data ?? [])
-      .filter((affectation) => affectation.actif)
-      .map((affectation) =>
-        getUnitApplicationPageRule('departement', affectation.idDepartement, personneId, snapshot),
-      )
-    const familyRules = (famillesQuery.data ?? [])
-      .filter((affectation) => affectation.actif)
-      .map((affectation) =>
-        getUnitApplicationPageRule('famille', affectation.idFamille, personneId, snapshot),
-      )
-
-    return [...departmentRules, ...familyRules].filter(
-      (rule): rule is ApplicationPageId[] => rule !== null,
-    )
-  }, [departementsQuery.data, famillesQuery.data, personneId, snapshot])
-
-  const needsUnitRules = Boolean(personneId) && hasUnitApplicationPageRuleForPerson(personneId!, snapshot)
-  const isLoading = needsUnitRules && (departementsQuery.isLoading || famillesQuery.isLoading)
+  const accessApiUnavailable = isNotFound(rulesQuery.error)
+  const isLoading =
+    !accessApiUnavailable &&
+    (rulesQuery.isLoading ||
+      (needsDepartmentMembership && departementsQuery.isLoading) ||
+      (needsFamilyMembership && famillesQuery.isLoading))
+  const isError =
+    !accessApiUnavailable &&
+    (rulesQuery.isError ||
+      (needsDepartmentMembership && departementsQuery.isError) ||
+      (needsFamilyMembership && famillesQuery.isError))
+  const error = rulesQuery.error ?? departementsQuery.error ?? famillesQuery.error
   const needsExplicitDepartmentListGrant = Boolean(
     user &&
       !canSeeAllUnits(user) &&
@@ -79,17 +85,21 @@ export function useApplicationPageAccess() {
 
   return {
     isLoading,
-    hasConfiguredRules: unitRules.length > 0,
+    isError,
+    error,
+    hasConfiguredRules: activeGlobalRules.length > 0,
     canView(page: ApplicationPageId, roleAllows = true) {
       if (!roleAllows) return false
-      // L’accueil général est réservé aux rôles pastoraux, quels que soient les droits d’unité.
+      // Les règles d’unité ne peuvent pas ouvrir l’accueil général à un rôle non pastoral.
       if (page === 'accueil') return isPastoralRole(user)
       if (isPastoralRole(user)) return true
-      if (page === 'departements' && needsExplicitDepartmentListGrant) {
-        return !isLoading && unitRules.some((rule) => rule.includes(page))
+      if (isError) return false
+      if (isLoading) return roleAllows
+      if (needsExplicitDepartmentListGrant && page === 'departements') {
+        return activeGlobalRules.some((rule) => rule.pages.includes(page))
       }
-      if (isLoading || unitRules.length === 0) return roleAllows
-      return unitRules.some((rule) => rule.includes(page))
+      if (activeGlobalRules.length === 0) return roleAllows
+      return activeGlobalRules.some((rule) => rule.pages.includes(page))
     },
   }
 }

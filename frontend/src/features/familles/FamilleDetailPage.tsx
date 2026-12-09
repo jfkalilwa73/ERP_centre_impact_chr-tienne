@@ -172,6 +172,18 @@ export function FamilleDetailPage() {
     )
   }
 
+  if (pageAccess.isLoading) {
+    return <DepartementLoading label="Vérification des accès de la famille…" />
+  }
+
+  if (pageAccess.error) {
+    return (
+      <Alert variant="error" title="Impossible de vérifier les accès de la famille">
+        {pageAccess.error instanceof Error ? pageAccess.error.message : 'Rechargez la page ou contactez un administrateur.'}
+      </Alert>
+    )
+  }
+
   if (familleQuery.isError || !familleQuery.data) {
     return (
       <div className="flex flex-col gap-4">

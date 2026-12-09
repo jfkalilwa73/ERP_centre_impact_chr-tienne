@@ -1,3 +1,9 @@
+import { useMemo } from 'react'
+import type { UnitPageAccessRule } from '@/features/permissions/unitAccessApi'
+import { usePersonneUnitPageRules } from '@/features/permissions/unitAccessHooks'
+import { useCurrentUser } from '@/stores/authStore'
+import { isPastoralRole } from './orgRoles'
+
 export type UnitAccessKind = 'departement' | 'famille'
 
 export const APPLICATION_PAGES = [
@@ -29,58 +35,34 @@ export type UnitDetailPageId = (typeof UNIT_DETAIL_PAGES)[number]['id']
 export type ApplicationPageId = (typeof APPLICATION_PAGES)[number]['id']
 export type UnitPageId = UnitDetailPageId | ApplicationPageId
 
-/**
- * Per-unit page permissions are intentionally inactive until the backend
- * provides durable AOC storage and enforces the same rules on its API routes.
- */
-export function hasUnitApplicationPageRuleForPerson(_personneId: string, _snapshot?: string) {
-  return false
+export function unitPageRulesForUnit(
+  rules: readonly UnitPageAccessRule[] | undefined,
+  kind: UnitAccessKind,
+  unitId: string | undefined,
+): UnitPageAccessRule | undefined {
+  if (!unitId) return undefined
+  return rules?.find((rule) => rule.typeUnite === kind && rule.idUnite === unitId)
 }
 
-export function getUnitPageRule(
-  _kind: UnitAccessKind,
-  _unitId: string,
-  _personneId: string,
-): UnitPageId[] | null {
-  return null
-}
+export function useUnitPageAccess(kind: UnitAccessKind, unitId?: string, personneId?: string) {
+  const user = useCurrentUser()
+  const rulesQuery = usePersonneUnitPageRules(personneId)
+  const rule = useMemo(
+    () => unitPageRulesForUnit(rulesQuery.data, kind, unitId),
+    [kind, rulesQuery.data, unitId],
+  )
+  const isMissingApi = rulesQuery.error instanceof Error && 'status' in rulesQuery.error && rulesQuery.error.status === 404
 
-export function getUnitApplicationPageRule(
-  _kind: UnitAccessKind,
-  _unitId: string,
-  _personneId: string,
-  _snapshot?: string,
-): ApplicationPageId[] | null {
-  return null
-}
-
-export function useUnitPageRulesSnapshot() {
-  return '{}'
-}
-
-export function saveUnitPageRule(
-  _kind: UnitAccessKind,
-  _unitId: string,
-  _personneId: string,
-  _pages: readonly UnitPageId[],
-  _applicationPagesConfigured = true,
-): boolean {
-  return false
-}
-
-export function clearUnitPageRule(
-  _kind: UnitAccessKind,
-  _unitId: string,
-  _personneId: string,
-): boolean {
-  return false
-}
-
-export function useUnitPageAccess(_kind: UnitAccessKind, _unitId?: string, _personneId?: string) {
   return {
-    configured: false,
-    canView(_page: UnitDetailPageId, defaultAllowed: boolean) {
-      return defaultAllowed
+    configured: Boolean(rule),
+    isLoading: rulesQuery.isLoading,
+    error: isMissingApi ? undefined : rulesQuery.error,
+    canView(page: UnitDetailPageId, defaultAllowed: boolean) {
+      if (!defaultAllowed) return false
+      if (isPastoralRole(user)) return true
+      if (isMissingApi || !rule) return defaultAllowed
+      if (rulesQuery.isError) return false
+      return rule.pages.includes(page)
     },
   }
 }
