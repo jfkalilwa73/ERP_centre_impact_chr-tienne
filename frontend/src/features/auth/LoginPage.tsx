@@ -49,7 +49,9 @@ export function LoginPage() {
   }, [])
 
   useEffect(() => {
-    setRetryCountdown(loginMutation.error?.retryAfterSeconds ?? 0)
+    const error = loginMutation.error
+    const retryAfter = error?.retryAfterSeconds
+    setRetryCountdown(retryAfter && retryAfter > 0 ? retryAfter : error?.status === 429 ? 60 : 0)
   }, [loginMutation.error])
 
   useEffect(() => {
@@ -74,7 +76,7 @@ export function LoginPage() {
   const redirectTo = (location.state as { from?: string } | null)?.from ?? '/'
 
   const onSubmit = handleSubmit((values) => {
-    if (retryCountdown > 0) return
+    if (retryCountdown > 0 || loginMutation.isPending) return
 
     loginMutation.mutate(values, {
       onSuccess: () => navigate(redirectTo, { replace: true }),

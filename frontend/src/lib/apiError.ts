@@ -59,21 +59,36 @@ export function toApiError(error: unknown): ApiError {
       })
     }
 
-    const body = response.data as (Partial<ErrorResponse> & { retryAfterSeconds?: number }) | undefined
-    const headerRetryAfter = Number(response.headers['retry-after'])
-    const retryAfterSeconds = Number.isFinite(body?.retryAfterSeconds)
-      ? body?.retryAfterSeconds
+    const body = response.data as (Partial<ErrorResponse> & { retryAfterSeconds?: number | string }) | undefined
+    const bodyRetryAfter = Number(body?.retryAfterSeconds)
+    const retryAfterHeader = response.headers['retry-after']
+    const headerRetryAfter = Number(retryAfterHeader)
+    const headerRetryDate = Date.parse(String(retryAfterHeader))
+    const retryAfterSeconds = Number.isFinite(bodyRetryAfter) && bodyRetryAfter > 0
+      ? bodyRetryAfter
       : Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
         ? headerRetryAfter
-        : undefined
+        : Number.isFinite(headerRetryDate) && headerRetryDate > Date.now()
+          ? Math.ceil((headerRetryDate - Date.now()) / 1000)
+          : undefined
+    const isLoginAttempt = error.config?.url?.endsWith('/auth/login') ?? false
+    const accountStatusMessage =
+      body?.code === 'ACCOUNT_SUSPENDED'
+        ? 'Votre compte est suspendu. Contactez l’administrateur pour rétablir l’accès.'
+        : body?.code === 'ACCOUNT_DISABLED'
+          ? 'Votre compte est désactivé. Contactez l’administrateur pour rétablir l’accès.'
+          : undefined
 
     return new ApiError({
       status: body?.status ?? response.status,
       code: body?.code ?? 'HTTP_ERROR',
       message:
-        response.status === 429 && !body?.code
-          ? genericMessages[429] ?? 'Trop de tentatives. Réessayez après la pause indiquée.'
-          : body?.message ?? genericMessages[response.status] ?? 'Une erreur est survenue.',
+        isLoginAttempt && (response.status === 401 || response.status === 422)
+          ? 'Adresse e-mail ou mot de passe incorrect.'
+          : accountStatusMessage ??
+            (response.status === 429 && !body?.code
+              ? genericMessages[429] ?? 'Trop de tentatives. Réessayez après la pause indiquée.'
+              : body?.message ?? genericMessages[response.status] ?? 'Une erreur est survenue.'),
       details: body?.details,
       requestId: body?.requestId,
       retryAfterSeconds,
