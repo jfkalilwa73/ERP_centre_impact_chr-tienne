@@ -1,4 +1,4 @@
-import { canSeeAllUnits, canSeePilotageDge, isAdminFonctionnel } from '@/features/auth/orgRoles'
+import { canSeeAllUnits, canSeePilotageDge, isAdminFonctionnel, isPastoralRole } from '@/features/auth/orgRoles'
 import { canAccessDepartementUnit } from '@/features/departements/roles'
 import { canAccessFamilleUnit } from '@/features/familles/roles'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -84,6 +84,7 @@ export function canMutateUnite(ownerId: string, needed: readonly string[]) {
   if (isTestBypass()) return true
   const user = currentUser()
   if (!user) return false
+  if (isPastoralRole(user)) return true
   if (!needed.some((code) => user.permissions.includes(code))) return false
   if (
     canSeeAllUnits(user) ||
