@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { showSuccessFeedback } from '@/lib/successFeedback'
+import { enregistrerPilotageMaintenant } from '@/features/pilotage/sync'
 import { createCirculation } from '@/features/notifications/circulation'
 import { addRapport, getRapportsVersion, listRapports, listRapportsConsolides, subscribeRapports } from './rapports'
 
-export type Destinataire = { idDepartement: string; nom: string }
+export type Destinataire = { idUnite: string; nom: string }
 
 type RapportsPanelProps = {
   departementId: string
@@ -35,16 +36,16 @@ export function RapportsPanel({
   const [rapportDescription, setRapportDescription] = useState('')
   const [rapportCible, setRapportCible] = useState(departementId)
 
-  const onRapport = (event: FormEvent) => {
+  const onRapport = async (event: FormEvent) => {
     event.preventDefault()
-    const cible = destinataires.find((item) => item.idDepartement === rapportCible)
+    const cible = destinataires.find((item) => item.idUnite === rapportCible)
     if (!rapportTitre.trim() || !rapportDescription.trim() || !cible || !auteur) return
     const created = addRapport({
       titre: rapportTitre,
       description: rapportDescription,
       idDepartementSource: departementId,
       nomDepartementSource: nomDepartement,
-      idDepartementCible: cible.idDepartement,
+      idDepartementCible: cible.idUnite,
       nomDepartementCible: cible.nom,
     })
     if (!created) return
@@ -54,15 +55,16 @@ export function RapportsPanel({
       description: rapportDescription,
       idDepartementSource: departementId,
       nomDepartementSource: nomDepartement,
-      idDepartementCible: cible.idDepartement,
+      idDepartementCible: cible.idUnite,
       nomDepartementCible: cible.nom,
       idAuteur: auteur.idPersonne,
       nomAuteur: auteur.nom,
     })
+    if (!(await enregistrerPilotageMaintenant())) return
     setRapportTitre('')
     setRapportDescription('')
     setRapportCible(departementId)
-    showSuccessFeedback('Le rapport a bien été envoyé.')
+    showSuccessFeedback('Le rapport a bien été enregistré dans AOC.')
   }
 
   return (
@@ -99,8 +101,8 @@ export function RapportsPanel({
         <div>
           <h2 className="text-sm font-semibold text-slate-900">Rapports</h2>
           <p className="mt-1 text-xs text-slate-500">
-            Titre, description, puis le département destinataire. Le message est envoyé par défaut au
-            superviseur, au pasteur et à l’administrateur. Seul le département destinataire peut
+            Titre, description, puis l’unité destinataire. Le message est envoyé par défaut au
+            superviseur, au pasteur et à l’administrateur. Seule l’unité destinataire peut
             répondre.
           </p>
         </div>
@@ -121,13 +123,13 @@ export function RapportsPanel({
               placeholder="Description du rapport"
             />
             <Select
-              aria-label="Département destinataire"
+              aria-label="Unité destinataire"
               value={rapportCible}
               onChange={(event) => setRapportCible(event.target.value)}
             >
-              <option value="">Choisir un département</option>
+              <option value="">Choisir une unité</option>
               {destinataires.map((item) => (
-                <option key={item.idDepartement} value={item.idDepartement}>
+                <option key={item.idUnite} value={item.idUnite}>
                   {item.nom}
                 </option>
               ))}

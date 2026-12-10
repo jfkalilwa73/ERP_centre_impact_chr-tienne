@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { showSuccessFeedback } from '@/lib/successFeedback'
+import { enregistrerPilotageMaintenant } from '@/features/pilotage/sync'
 import { createCirculation } from '@/features/notifications/circulation'
 import { addRapport } from './rapports'
 import {
@@ -48,7 +49,7 @@ export function BudgetPanel({
   const rentrees = listRentrees(departementId)
   const disponible = syntheseBudget(departementId).disponible
 
-  const onDemander = (event: FormEvent) => {
+  const onDemander = async (event: FormEvent) => {
     event.preventDefault()
     const value = Number(montant.replace(',', '.'))
     if (!motif.trim() || !Number.isFinite(value) || value <= 0 || !auteur) return
@@ -75,13 +76,14 @@ export function BudgetPanel({
         nomAuteur: auteur.nom,
       })
     }
+    if (!(await enregistrerPilotageMaintenant())) return
     setMotif('')
     setMontant('')
     setSource('departement')
-    showSuccessFeedback('La demande de dépense a bien été envoyée.')
+    showSuccessFeedback('La demande de dépense a bien été enregistrée dans AOC.')
   }
 
-  const onRentree = (event: FormEvent) => {
+  const onRentree = async (event: FormEvent) => {
     event.preventDefault()
     const value = Number(montantRentree.replace(',', '.'))
     if (!motifRentree.trim() || !Number.isFinite(value) || value <= 0 || !auteur) return
@@ -112,9 +114,10 @@ export function BudgetPanel({
       idAuteur: auteur.idPersonne,
       nomAuteur: auteur.nom,
     })
+    if (!(await enregistrerPilotageMaintenant())) return
     setMotifRentree('')
     setMontantRentree('')
-    showSuccessFeedback('La rentrée a bien été enregistrée.')
+    showSuccessFeedback('La rentrée a bien été enregistrée dans AOC.')
   }
 
   return (
