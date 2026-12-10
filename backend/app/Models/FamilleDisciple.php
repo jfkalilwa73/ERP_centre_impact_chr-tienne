@@ -37,4 +37,9 @@ class FamilleDisciple extends Model
     {
         return $this->hasMany(CompositionFamilleDisciple::class, 'id_famille_disciple');
     }
+
+    public function reunions(): HasMany
+    {
+        return $this->hasMany(ReunionFamilleDisciple::class, 'id_famille_disciple')->orderByDesc('debut');
+    }
 }

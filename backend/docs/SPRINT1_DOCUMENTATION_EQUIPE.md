@@ -25,14 +25,19 @@ Ce document informe l'équipe de développement de l'état actuel de la base de 
 | `membre` | Extension métier de personne avec numéro membre, date d'intégration, statut membre | 3.2 | `id_membre` (UUID) | `id_personne` → `personne` (UNIQUE), `famille_impact_id` → `famille_impact` |
 | `famille` | Regroupement familial (conjoints, enfants, responsables légaux) | 3.3 | `id_famille` (UUID) | `responsable_legal_id` → `personne` |
 | `relation_familiale` | Liaison entre membres d'une même famille avec type de relation | 3.3 | `id_relation` (UUID) | `id_famille` → `famille`, `id_personne_1` → `personne`, `id_personne_2` → `personne` |
-| `famille_impact` | Familles d'impact (groupes communautaires) avec responsable, zone, capacité | 4.1 | `id_famille` (UUID) | `responsable_id` → `personne`, `adjoint_id` → `personne` |
+| `famille_impact` | Familles d'impact (groupes communautaires) avec responsables, coordonnées et horaires de réunion | 4.1 | `id_famille` (UUID) | `responsable_id` → `personne`, `adjoint_id` → `personne` |
 | `affecter_famille_impact` | Affectation des membres aux familles d'impact avec historique | 4.2 | `id_affectation` (UUID) | `id_membre` → `membre`, `id_famille_impact` → `famille_impact` |
 | `presence_famille_impact` | Présences aux rencontres des familles d'impact | 4.3 | `id_presence` (UUID) | `id_affectation` → `affecter_famille_impact`, `enregistre_par` → `users` |
 | `historique_statut_membre` | Historisation des changements de statut membre | 3.5 | `id_historique` (UUID) | `id_membre` → `membre`, `change_par` → `users` |
 | `famille_disciple` | Groupe de travail transversal (task force spirituelle) multi-départements | 4.4 | `id_famille_disciple` (UUID) | `responsable_id` → `personne` |
 | `composition_famille_disciple` | Liaison membre → famille disciple avec département d'origine | 4.4 | `id_composition` (UUID) | `id_famille_disciple` → `famille_disciple`, `id_membre` → `membre`, `departement_origine_id` → `departement` |
+| `reunion_famille_disciple` | Réunion datée d'une famille; unicité par famille et instant de début | 4.4 | `id_reunion` (UUID) | `id_famille_disciple` → `famille_disciple`, `cree_par` → `users` |
+| `presence_famille_disciple` | Présence d'une composition à une réunion; une seule entrée par composition/réunion et famille vérifiée par FK composites | 4.4 | `id_presence` (UUID) | `id_reunion` → `reunion_famille_disciple`, `id_composition` → `composition_famille_disciple`, `enregistre_par` → `users` |
+| `tache_reunion_famille_disciple` | Élément de checklist ordonné par réunion, avec état, auteur et date d'achèvement | 4.4 | `id_tache` (UUID) | `id_reunion` → `reunion_famille_disciple`, `terminee_par` / `cree_par` → `users` |
+| `rapport_famille_disciple` | Rapports multiples par réunion, avec type, titre, contenu JSONB et auteur | 4.4 | `id_rapport` (UUID) | `id_reunion` → `reunion_famille_disciple`, `auteur_id` → `users` |
 
 > La table `famille_impact` existait déjà (migration Phase 0, Sprint 1 famille) et a été étendue avec les colonnes : `responsable_id`, `adjoint_id`, `capacite_max`, `jour_reunion`, `heure_reunion`, `lieu_reunion`.
+> Le suivi des Familles des Disciples est créé par une migration distincte. Son seeder de démonstration est volontaire et n'est pas appelé par `DatabaseSeeder`.
 
 ### Vue de contrôle
 
@@ -267,7 +272,7 @@ docker compose exec backend php artisan migrate:status
 
 ---
 
-## 5️⃣ Scénarios validés par le seeder
+## 5️⃣ Scénarios vérifiés (seeder et tests)
 
 | # | Scénario | Tables mobilisées | Résultat attendu |
 |---|----------|-------------------|------------------|
@@ -282,6 +287,7 @@ docker compose exec backend php artisan migrate:status
 | 9 | Lister les membres d'une famille d'impact | `affecter_famille_impact` + `membre` + `personne` | Liste correcte des membres actifs |
 | 10 | Calculer le taux de présence d'une famille d'impact | `presence_famille_impact` + `affecter_famille_impact` | Statistiques correctes (ex: 85% de présence) |
 | 11 | Créer une Famille des Disciples avec au moins 1 membre par département actif | `famille_disciple` + `composition_famille_disciple` + `membre` + `departement` | Groupe créé avec compositions par département ; vue `vue_completude_famille_disciple` indique COMPLET |
+| 12 | Enregistrer et relire le suivi d'une réunion de Famille des Disciples | `reunion_famille_disciple` + `presence_famille_disciple` + `tache_reunion_famille_disciple` + `rapport_famille_disciple` | Présence unique par composition/réunion; checklist ordonnée; rapports multiples persistants; doublons et associations entre familles invalides refusés |
 
 ---
 
@@ -315,6 +321,24 @@ backend/app/Models/
 backend/database/seeders/
 ├── Sprint1MembresFamillesSeeder.php   (nouveau)
 └── DatabaseSeeder.php                 (modifié : appelle aussi Sprint1MembresFamillesSeeder)
+```
+
+### Suivi des Familles des Disciples (ajout du 10 décembre 2026)
+```
+backend/database/migrations/
+└── 2026_12_10_000002_create_famille_disciple_tracking_tables.php
+
+backend/app/Models/
+├── ReunionFamilleDisciple.php
+├── PresenceFamilleDisciple.php
+├── TacheReunionFamilleDisciple.php
+└── RapportFamilleDisciple.php
+
+backend/database/seeders/
+└── FamilleDiscipleSuiviDemoSeeder.php  (à exécuter explicitement après création des familles/compositions)
+
+backend/tests/Feature/Famille/
+└── FamilleDiscipleSuiviPersistenceTest.php
 ```
 
 ### Documentation (1 nouveau fichier)
@@ -371,12 +395,13 @@ Pour les questions Frontend :
 ## 📋 Résumé
 
 ⚠️ **Sprint 1 en cours de finalisation** (corrections P0/P1 appliquées)  
-✅ **8 tables créées** (+ 2 tables Familles des Disciples) avec contraintes et index  
+✅ **8 tables de base créées** (+ 6 tables Familles des Disciples) avec contraintes et index
 ✅ **1 vue de contrôle** (`vue_completude_famille_disciple`)  
 ✅ **4 triggers fonctionnels** (numéro auto via séquence, historique statut, protection suppression, date_modification)  
-✅ **8 modèles Eloquent** configurés avec relations (incl. `FamilleDisciple`, `CompositionFamilleDisciple`)  
+✅ **12 modèles Eloquent** configurés avec relations (incl. réunions, présences, tâches et rapports des Familles des Disciples)
 ✅ **Seeder exécutable** (11 scénarios validés, enveloppé dans `DB::transaction`)  
 ✅ **Données de test réalistes** (65 membres, 25 familles, 6 familles d'impact, 3 Familles des Disciples, UPN/Kinshasa)  
+✅ **Suivi Familles des Disciples** : 4 tables dédiées et seeder de démonstration idempotent, non appelé par le seeder par défaut
 
 **Prochaine étape** : Sprint 2 — Organisation (affectation des membres aux départements)
 

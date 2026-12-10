@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CompositionFamilleDisciple extends Model
 {
@@ -37,5 +38,10 @@ class CompositionFamilleDisciple extends Model
     public function departementOrigine(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Departement::class, 'departement_origine_id');
+    }
+
+    public function presences(): HasMany
+    {
+        return $this->hasMany(PresenceFamilleDisciple::class, 'id_composition');
     }
 }
