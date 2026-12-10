@@ -275,6 +275,15 @@ let appliedRevision = ''
 let applyingRemote = false
 let canWrite = true
 let timer: ReturnType<typeof setTimeout> | undefined
+let flushEnCours: Promise<boolean> | undefined
+
+/** Force l'enregistrement AOC du snapshot courant avant de confirmer une action à l'utilisateur. */
+export function enregistrerPilotageMaintenant(): Promise<boolean> {
+  if (import.meta.env.MODE === 'test') return Promise.resolve(true)
+  if (!shouldSyncPilotage() || !activeId || !canWrite) return Promise.resolve(false)
+  if (timer) clearTimeout(timer)
+  return flush(activeId)
+}
 
 export function startPilotageSync() {
   if (!shouldSyncPilotage()) {
@@ -374,22 +383,44 @@ function scheduleMissed(id: number) {
   }, 800)
 }
 
-async function flush(id: number) {
-  if (!canWrite || activeId !== id || applyingRemote) return
-  const before = revision()
-  try {
-    await ecrirePilotage(dumpPilotage())
-  } catch (error) {
-    if (activeId !== id) return
-    if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
-      canWrite = false
+async function flush(id: number): Promise<boolean> {
+  if (!canWrite || activeId !== id || applyingRemote) return false
+  if (flushEnCours) return flushEnCours
+
+  const operation = (async () => {
+    while (canWrite && activeId === id && !applyingRemote) {
+      const before = revision()
+      try {
+        await ecrirePilotage(dumpPilotage())
+      } catch (error) {
+        if (activeId !== id) return false
+        if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
+          canWrite = false
+        }
+        publierEtatPilotage({ state: 'error', message: messageErreurPilotage(error) })
+        return false
+      }
+      if (activeId !== id) return false
+      if (revision() === before) {
+        appliedRevision = before
+        if (timer) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+        publierEtatPilotage({ state: 'synced' })
+        return true
+      }
+      publierEtatPilotage({ state: 'saving' })
     }
-    publierEtatPilotage({ state: 'error', message: messageErreurPilotage(error) })
-    return
+    return false
+  })()
+
+  flushEnCours = operation
+  try {
+    return await operation
+  } finally {
+    if (flushEnCours === operation) flushEnCours = undefined
   }
-  if (activeId !== id) return
-  if (revision() === before) appliedRevision = before
-  publierEtatPilotage({ state: 'synced' })
 }
 
 if (shouldSyncPilotage()) {

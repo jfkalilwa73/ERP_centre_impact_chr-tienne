@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, User, UserPlus, UserRound, Users } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
@@ -14,22 +14,27 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import type { AffectationDepartement, Personne } from '@/types'
 import { DepartementBanner } from './banner'
-import { AocPendingPanel } from './AocPendingPanel'
 import { ChartPanel, EvolutionMembresChart } from './charts'
+import { ActivitesPanel } from './ActivitesPanel'
+import { BudgetPanel } from './BudgetPanel'
 import { EquipePanel } from './EquipePanel'
 import { IntegrationAccueilPanel } from './IntegrationAccueilPanel'
 import { evolutionDepartement } from './evolution'
-import { useAssignPersonneDepartement, useDepartement, useUnassignPersonneDepartement } from './hooks'
+import { useAssignPersonneDepartement, useDepartement, useDepartements, useUnassignPersonneDepartement } from './hooks'
 import { DepartementLoading } from './loading'
 import { personneName } from './personneName'
+import { getActivitesVersion, listActivites, subscribeActivites } from './activites'
+import { RapportsPanel } from './RapportsPanel'
 import { isLeadershipRole, roleDepartement, ROLES_EQUIPE, type RoleDepartement } from './roles'
 import { StatCard } from './StatCard'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
+import { PilotageSyncGate } from '@/features/pilotage/PilotageSyncGate'
+import { usePilotageSyncStatus } from '@/features/pilotage/status'
 
 const TABS = [
   { id: 'tableau', label: 'Synthèse' },
   { id: 'membres', label: 'Membres' },
-  { id: 'activites', label: 'Activités' },
+  { id: 'activites', label: 'Activités', permission: PERMISSIONS.ACTIVITES_READ },
   { id: 'budget', label: 'Budget', permission: PERMISSIONS.BUDGET_READ },
   { id: 'rapports', label: 'Rapports', permission: PERMISSIONS.RAPPORTS_READ },
 ] as const
@@ -55,12 +60,19 @@ export function DepartementDetailPage() {
   const user = useCurrentUser()
   const permissions = user?.permissions ?? []
   const { isScoped } = useAccessScope()
+  const pilotageStatus = usePilotageSyncStatus()
   const pageAccess = useUnitPageAccess('departement', departementId, user?.personne.idPersonne)
   const canManageDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE)
 
   const departementQuery = useDepartement(departementId)
   const personnesQuery = usePersonnes({ page: 1, limit: 100 })
   const personnes = personnesQuery.data?.data ?? []
+  const rapportDestinationsQuery = useDepartements(
+    { page: 1, limit: 100 },
+    !isScoped && permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) && permissions.includes(PERMISSIONS.RAPPORTS_CREATE),
+  )
+  useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
+  const activites = departementId ? listActivites(departementId) : []
   const personneIds = useMemo(() => personnes.map((personne) => personne.idPersonne), [personnes])
   const affectationQueries = usePersonnesAffectations(personneIds, false)
 
@@ -104,6 +116,15 @@ export function DepartementDetailPage() {
   const superviseur = membres.find((item) => roleDepartement(item.affectation.fonction) === 'Superviseur')
   const hommes = membres.filter((item) => item.personne.sexe === 'M').length
   const femmes = membres.filter((item) => item.personne.sexe === 'F').length
+  const activitesPlanifiees = activites
+    .filter((item) => item.statut === 'planifiee')
+    .sort((left, right) => left.date.localeCompare(right.date))
+    .slice(0, 5)
+  const pilotageReadReady = pilotageStatus.state === 'synced' || pilotageStatus.state === 'saving'
+  const canWriteActivites = permissions.includes(PERMISSIONS.ACTIVITES_CREATE) || permissions.includes(PERMISSIONS.ACTIVITES_UPDATE)
+  const auteur = user
+    ? { idPersonne: user.personne.idPersonne, nom: personneName(user.personne) }
+    : undefined
 
   const candidats = personnes.filter((personne) => {
     if (actives.some((affectation) => affectation.idPersonne === personne.idPersonne)) return false
@@ -273,29 +294,39 @@ export function DepartementDetailPage() {
             />
             <StatCard
               label="Activités"
-              value="—"
-              hint="En attente de l’API AOC"
+              value={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? activites.length : '—'}
+              hint={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? 'Enregistrées dans AOC' : 'Accès ou données indisponibles'}
               icon={CalendarDays}
             />
           </div>
-
-          {departementId && permissions.includes(PERMISSIONS.BUDGET_READ) && (
-            <AocPendingPanel
-              titre="Données budgétaires"
-              description="Les montants affichés dans les fiches reposaient sur des exemples temporaires. Le budget sera présenté ici lorsque l’API AOC sera disponible."
-            />
-          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             <ChartPanel title="Évolution du département" hint="Affectations et retraits sur les 12 derniers mois.">
               <EvolutionMembresChart data={evolution} />
             </ChartPanel>
-            <div className="md:col-span-2">
-              <AocPendingPanel
-                titre="Activités et présences"
-                description="Le calendrier, les comptes rendus et le taux de présence utilisent encore des exemples locaux. Ils seront réactivés avec les endpoints et la persistance AOC."
-              />
-            </div>
+            {permissions.includes(PERMISSIONS.ACTIVITES_READ) && (
+              <div className="md:col-span-2">
+              <PilotageSyncGate>
+                <section className="rounded-xl border border-slate-200 bg-white p-5">
+                  <h2 className="text-sm font-semibold text-slate-900">Activités planifiées</h2>
+                  {activitesPlanifiees.length ? (
+                    <ul className="mt-3 divide-y divide-slate-100">
+                      {activitesPlanifiees.map((item) => (
+                        <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                          <span className="font-medium text-slate-800">{item.titre}</span>
+                          <span className="text-slate-500">
+                            {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(new Date(item.date))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-slate-500">Aucune activité planifiée pour le moment.</p>
+                  )}
+                </section>
+              </PilotageSyncGate>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -327,24 +358,44 @@ export function DepartementDetailPage() {
       )}
 
       {activeTab === 'activites' && departementId && (
-        <AocPendingPanel
-          titre="Activités du département"
-          description="La création, la liste et les comptes rendus d’activités ne sont pas encore reliés à un endpoint AOC. Les données temporaires et les commandes locales sont masquées pour éviter une fausse confirmation d’enregistrement."
-        />
+        <PilotageSyncGate>
+          <ActivitesPanel
+            departementId={departement.idDepartement}
+            nomDepartement={departement.nom}
+            activites={activites}
+            membres={membres.map((item) => item.personne)}
+            canWrite={canWriteActivites}
+            auteur={auteur}
+          />
+        </PilotageSyncGate>
       )}
 
       {activeTab === 'budget' && departementId && (
-        <AocPendingPanel
-          titre="Budget du département"
-          description="Les enveloppes, recettes et dépenses doivent être chargées et enregistrées dans AOC. Le formulaire restera indisponible tant que l’API correspondante n’existe pas."
-        />
+        <PilotageSyncGate>
+          <BudgetPanel
+            departementId={departement.idDepartement}
+            nomDepartement={departement.nom}
+            canRequest={permissions.includes(PERMISSIONS.BUDGET_REQUEST)}
+            auteur={auteur}
+          />
+        </PilotageSyncGate>
       )}
 
       {activeTab === 'rapports' && departementId && (
-        <AocPendingPanel
-          titre="Rapports du département"
-          description="La liste et la transmission des rapports utilisent encore un store temporaire. Ces actions reprendront après l’ajout des endpoints et de la persistance AOC."
-        />
+        <PilotageSyncGate>
+          <RapportsPanel
+            departementId={departement.idDepartement}
+            nomDepartement={departement.nom}
+            destinataires={[
+              { idUnite: departement.idDepartement, nom: departement.nom },
+              ...(isScoped ? [] : (rapportDestinationsQuery.data?.data ?? [])
+                .filter((item) => item.idDepartement !== departement.idDepartement)
+                .map((item) => ({ idUnite: item.idDepartement, nom: item.nom }))),
+            ]}
+            canWrite={permissions.includes(PERMISSIONS.RAPPORTS_CREATE)}
+            auteur={auteur}
+          />
+        </PilotageSyncGate>
       )}
 
       {(assignMutation.isError || unassignMutation.isError) && (

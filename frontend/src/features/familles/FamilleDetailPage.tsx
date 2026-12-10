@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, User, UserPlus, UserRound, Users } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
@@ -6,12 +6,16 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
-import { AocPendingPanel } from '@/features/departements/AocPendingPanel'
 import { DepartementBanner } from '@/features/departements/banner'
+import { ActivitesPanel } from '@/features/departements/ActivitesPanel'
+import { BudgetPanel } from '@/features/departements/BudgetPanel'
 import { ChartPanel, EvolutionMembresChart, PresenceMembresChart } from '@/features/departements/charts'
 import { EquipePanel } from '@/features/departements/EquipePanel'
 import { DepartementLoading } from '@/features/departements/loading'
 import { personneName } from '@/features/departements/personneName'
+import { RapportsPanel } from '@/features/departements/RapportsPanel'
+import { useDepartements } from '@/features/departements/hooks'
+import { getActivitesFamilleVersion, listActivitesFamille, subscribeActivitesFamille, activitesFamilleApi } from './activites'
 import { FeuillePresence } from '@/features/sprint1/FeuillePresence'
 import { useFeuillePresence } from '@/features/sprint1/hooks'
 import { tauxDepuisPresences } from '@/features/sprint1/presence'
@@ -27,11 +31,13 @@ import { usePersonnes, usePersonnesFamilles } from '@/features/personnes/hooks'
 import { evolutionFamille } from './evolution'
 import { useAssignPersonneFamille, useFamille, useUnassignPersonneFamille } from './hooks'
 import { isLeadershipRole, roleFamille, ROLES_EQUIPE_FAMILLE, type RoleFamille } from './roles'
+import { PilotageSyncGate } from '@/features/pilotage/PilotageSyncGate'
+import { usePilotageSyncStatus } from '@/features/pilotage/status'
 
 const TABS = [
   { id: 'tableau', label: 'Synthèse' },
   { id: 'membres', label: 'Membres' },
-  { id: 'activites', label: 'Activités' },
+  { id: 'activites', label: 'Activités', permission: PERMISSIONS.ACTIVITES_READ },
   { id: 'budget', label: 'Budget', permission: PERMISSIONS.BUDGET_READ },
   { id: 'rapports', label: 'Rapports', permission: PERMISSIONS.RAPPORTS_READ },
 ] as const
@@ -49,6 +55,7 @@ export function FamilleDetailPage() {
   const user = useCurrentUser()
   const permissions = user?.permissions ?? []
   const { isScoped } = useAccessScope()
+  const pilotageStatus = usePilotageSyncStatus()
   const pageAccess = useUnitPageAccess('famille', familleId, user?.personne.idPersonne)
   const canManageFamilles = useHasPermission(PERMISSIONS.FAMILLES_UPDATE)
 
@@ -56,6 +63,12 @@ export function FamilleDetailPage() {
   const feuilleQuery = useFeuillePresence(familleId)
   const personnesQuery = usePersonnes({ page: 1, limit: 100 })
   const personnes = personnesQuery.data?.data ?? []
+  const rapportDestinationsQuery = useDepartements(
+    { page: 1, limit: 100 },
+    !isScoped && permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) && permissions.includes(PERMISSIONS.RAPPORTS_CREATE),
+  )
+  useSyncExternalStore(subscribeActivitesFamille, getActivitesFamilleVersion, getActivitesFamilleVersion)
+  const activites = familleId ? listActivitesFamille(familleId) : []
   const personneIds = useMemo(() => personnes.map((personne) => personne.idPersonne), [personnes])
   const affectationQueries = usePersonnesFamilles(personneIds, false)
 
@@ -103,6 +116,15 @@ export function FamilleDetailPage() {
   const superviseur = membres.find((item) => roleFamille(item.affectation.fonction) === 'Superviseur')
   const hommes = membres.filter((item) => item.personne.sexe === 'M').length
   const femmes = membres.filter((item) => item.personne.sexe === 'F').length
+  const activitesPlanifiees = activites
+    .filter((item) => item.statut === 'planifiee')
+    .sort((left, right) => left.date.localeCompare(right.date))
+    .slice(0, 5)
+  const pilotageReadReady = pilotageStatus.state === 'synced' || pilotageStatus.state === 'saving'
+  const canWriteActivites = permissions.includes(PERMISSIONS.ACTIVITES_CREATE) || permissions.includes(PERMISSIONS.ACTIVITES_UPDATE)
+  const auteur = user
+    ? { idPersonne: user.personne.idPersonne, nom: personneName(user.personne) }
+    : undefined
 
   const candidats = personnes.filter((personne) => {
     if (actives.some((affectation) => affectation.idPersonne === personne.idPersonne)) return false
@@ -284,18 +306,11 @@ export function FamilleDetailPage() {
             />
             <StatCard
               label="Activités"
-              value="—"
-              hint="En attente de l’API AOC"
+              value={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? activites.length : '—'}
+              hint={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? 'Enregistrées dans AOC' : 'Accès ou données indisponibles'}
               icon={CalendarDays}
             />
           </div>
-
-          {familleId && permissions.includes(PERMISSIONS.BUDGET_READ) && (
-            <AocPendingPanel
-              titre="Données budgétaires"
-              description="Les montants affichés dans les fiches reposaient sur des exemples temporaires. Le budget sera présenté ici lorsque l’API AOC sera disponible."
-            />
-          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             <ChartPanel title="Évolution de la famille" hint="Affectations et retraits sur les 12 derniers mois.">
@@ -319,6 +334,28 @@ export function FamilleDetailPage() {
               </ChartPanel>
             </div>
           </div>
+
+          {permissions.includes(PERMISSIONS.ACTIVITES_READ) && (
+            <PilotageSyncGate>
+              <section className="rounded-xl border border-slate-200 bg-white p-5">
+                <h2 className="text-sm font-semibold text-slate-900">Activités planifiées</h2>
+                {activitesPlanifiees.length ? (
+                  <ul className="mt-3 divide-y divide-slate-100">
+                    {activitesPlanifiees.map((item) => (
+                      <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                        <span className="font-medium text-slate-800">{item.titre}</span>
+                        <span className="text-slate-500">
+                          {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(new Date(item.date))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-sm text-slate-500">Aucune activité planifiée pour le moment.</p>
+                )}
+              </section>
+            </PilotageSyncGate>
+          )}
 
           {familleId && <FeuillePresence familleId={familleId} canWrite={canAssign || canWritePresence} />}
         </div>
@@ -344,24 +381,48 @@ export function FamilleDetailPage() {
       )}
 
       {activeTab === 'activites' && familleId && (
-        <AocPendingPanel
-          titre="Activités de la famille"
-          description="La création, la liste et les comptes rendus d’activités ne sont pas encore reliés à un endpoint AOC. Les données temporaires et les commandes locales sont masquées pour éviter une fausse confirmation d’enregistrement."
-        />
+        <PilotageSyncGate>
+          <ActivitesPanel
+            departementId={famille.idFamille}
+            nomDepartement={famille.nom}
+            activites={activites}
+            membres={membres.map((item) => item.personne)}
+            canWrite={canWriteActivites}
+            auteur={auteur}
+            store={activitesFamilleApi}
+            unite="famille"
+          />
+        </PilotageSyncGate>
       )}
 
       {activeTab === 'budget' && familleId && (
-        <AocPendingPanel
-          titre="Budget de la famille"
-          description="Les enveloppes, recettes et dépenses doivent être chargées et enregistrées dans AOC. Le formulaire restera indisponible tant que l’API correspondante n’existe pas."
-        />
+        <PilotageSyncGate>
+          <BudgetPanel
+            departementId={famille.idFamille}
+            nomDepartement={famille.nom}
+            canRequest={permissions.includes(PERMISSIONS.BUDGET_REQUEST)}
+            auteur={auteur}
+            unite="famille"
+          />
+        </PilotageSyncGate>
       )}
 
       {activeTab === 'rapports' && familleId && (
-        <AocPendingPanel
-          titre="Rapports de la famille"
-          description="La liste et la transmission des rapports utilisent encore un store temporaire. Ces actions reprendront après l’ajout des endpoints et de la persistance AOC."
-        />
+        <PilotageSyncGate>
+          <RapportsPanel
+            departementId={famille.idFamille}
+            nomDepartement={famille.nom}
+            destinataires={[
+              { idUnite: famille.idFamille, nom: famille.nom },
+              ...(isScoped ? [] : (rapportDestinationsQuery.data?.data ?? []).map((item) => ({
+                idUnite: item.idDepartement,
+                nom: item.nom,
+              }))),
+            ]}
+            canWrite={permissions.includes(PERMISSIONS.RAPPORTS_CREATE)}
+            auteur={auteur}
+          />
+        </PilotageSyncGate>
       )}
 
       {(assignMutation.isError || unassignMutation.isError) && (
