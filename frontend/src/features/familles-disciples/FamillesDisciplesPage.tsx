@@ -58,7 +58,7 @@ export function FamillesDisciplesPage() {
   const [dateDebutNouvelleFamille, setDateDebutNouvelleFamille] = useState(() => new Date().toISOString().slice(0, 10))
   const pastoralRole = isPastoralRole(user)
   const peutCreer = useHasPermission(PERMISSIONS.FAMILLES_CREATE) || pastoralRole
-  const peutProgrammer = useHasPermission(PERMISSIONS.FAMILLES_UPDATE) || pastoralRole || peutCreer
+  const peutProgrammer = useHasPermission(PERMISSIONS.FAMILLES_UPDATE) || pastoralRole
   const detailQueries = useQueries({
     queries: families.map((family) => ({
       queryKey: queryKeys.detail(family.idFamilleDisciple),
