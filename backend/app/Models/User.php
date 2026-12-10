@@ -26,6 +26,9 @@ class User extends Authenticatable
         'mfa_active' => 'boolean',
         'derniere_connexion' => 'datetime',
         'date_desactivation' => 'datetime',
+        'failed_login_attempts' => 'integer',
+        'login_locked_until' => 'datetime',
+        'auth_version' => 'integer',
     ];
 
     // Relations
