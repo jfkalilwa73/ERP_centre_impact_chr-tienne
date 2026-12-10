@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { api } from '@/lib/apiClient'
+import { ApiError } from '@/lib/apiError'
 import type { CurrentUser, LoginRequest, LoginResponse } from '@/types'
 import { currentUserFromSession, type SessionPayload } from './sessionUser'
 
@@ -47,8 +48,29 @@ export async function login(payload: LoginRequest): Promise<LoginResponse> {
     password: payload.motDePasse,
     motDePasse: payload.motDePasse,
   })
-  if (isLoginResponse(data)) return data
-  return loginResponseFromSession(data.data)
+  const response = isLoginResponse(data) ? data : loginResponseFromSession(data.data)
+  const statut = response.utilisateur.compte.statut
+
+  if (statut !== 'actif') {
+    // Défense UX si l’API renvoie malgré tout une session pour un compte bloqué.
+    // La vérification et le refus de connexion doivent aussi être faits par le backend.
+    try {
+      await logout()
+    } catch {
+      // Afficher le statut du compte même si l’invalidation de session échoue.
+    }
+
+    const suspendu = statut === 'suspendu'
+    throw new ApiError({
+      status: 403,
+      code: suspendu ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_DISABLED',
+      message: suspendu
+        ? 'Votre compte est suspendu. Contactez l’administrateur pour rétablir l’accès.'
+        : 'Votre compte est désactivé. Contactez l’administrateur pour rétablir l’accès.',
+    })
+  }
+
+  return response
 }
 
 export async function getCurrentUser(): Promise<CurrentUser> {

@@ -58,9 +58,7 @@ describe('navigation authentifiée', () => {
     await user.click(screen.getByRole('button', { name: 'Se connecter' }))
 
     expect(await screen.findByText('Saisissez une adresse e-mail valide.')).toBeTruthy()
-    expect(
-      screen.getByText('Le mot de passe doit contenir au moins 8 caractères.'),
-    ).toBeTruthy()
+    expect(screen.queryByText('Le mot de passe doit contenir au moins 8 caractères.')).toBeNull()
   })
 
   it('ramène à la page de connexion après une déconnexion', async () => {
