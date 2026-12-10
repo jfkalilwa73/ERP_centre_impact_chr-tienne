@@ -7,7 +7,6 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { useAccessScope } from '@/features/auth/accessScope'
-import { isPastoralRole } from '@/features/auth/orgRoles'
 import { useUnitPageAccess } from '@/features/auth/unitPageAccess'
 import { usePersonnes, usePersonnesAffectations } from '@/features/personnes/hooks'
 import { cn } from '@/lib/cn'
@@ -60,19 +59,17 @@ export function DepartementDetailPage() {
 
   const user = useCurrentUser()
   const permissions = user?.permissions ?? []
-  const pastoralRole = isPastoralRole(user)
-  const hasPagePermission = (permission: string) => pastoralRole || permissions.includes(permission)
   const { isScoped } = useAccessScope()
   const pilotageStatus = usePilotageSyncStatus()
   const pageAccess = useUnitPageAccess('departement', departementId, user?.personne.idPersonne)
-  const canManageDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) || pastoralRole
+  const canManageDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE)
 
   const departementQuery = useDepartement(departementId)
   const personnesQuery = usePersonnes({ page: 1, limit: 100 })
   const personnes = personnesQuery.data?.data ?? []
   const rapportDestinationsQuery = useDepartements(
     { page: 1, limit: 100 },
-    !isScoped && hasPagePermission(PERMISSIONS.DEPARTEMENTS_READ) && hasPagePermission(PERMISSIONS.RAPPORTS_CREATE),
+    !isScoped && permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) && permissions.includes(PERMISSIONS.RAPPORTS_CREATE),
   )
   useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
   const activites = departementId ? listActivites(departementId) : []
@@ -108,10 +105,10 @@ export function DepartementDetailPage() {
     (affectation) =>
       affectation.idPersonne === user?.personne.idPersonne && isLeadershipRole(affectation.fonction),
   )
-  const canManageEquipe = useHasPermission(PERMISSIONS.EQUIPES_MANAGE) || leadsHere || pastoralRole
+  const canManageEquipe = useHasPermission(PERMISSIONS.EQUIPES_MANAGE) || leadsHere
   const canAssign = canManageEquipe || (canManageDepartements && !isScoped)
   const visibleTabs = TABS.filter((item) =>
-    pageAccess.canView(item.id, !('permission' in item) || hasPagePermission(item.permission)),
+    pageAccess.canView(item.id, !('permission' in item) || permissions.includes(item.permission)),
   )
   const activeTab = visibleTabs.some((item) => item.id === tab) ? tab : visibleTabs[0]?.id
   const evolution = evolutionDepartement(allAffectations)
@@ -124,7 +121,7 @@ export function DepartementDetailPage() {
     .sort((left, right) => left.date.localeCompare(right.date))
     .slice(0, 5)
   const pilotageReadReady = pilotageStatus.state === 'synced' || pilotageStatus.state === 'saving'
-  const canWriteActivites = pastoralRole || permissions.includes(PERMISSIONS.ACTIVITES_CREATE) || permissions.includes(PERMISSIONS.ACTIVITES_UPDATE)
+  const canWriteActivites = permissions.includes(PERMISSIONS.ACTIVITES_CREATE) || permissions.includes(PERMISSIONS.ACTIVITES_UPDATE)
   const auteur = user
     ? { idPersonne: user.personne.idPersonne, nom: personneName(user.personne) }
     : undefined
@@ -297,8 +294,8 @@ export function DepartementDetailPage() {
             />
             <StatCard
               label="Activités"
-              value={pilotageReadReady && hasPagePermission(PERMISSIONS.ACTIVITES_READ) ? activites.length : '—'}
-              hint={pilotageReadReady && hasPagePermission(PERMISSIONS.ACTIVITES_READ) ? 'Enregistrées dans AOC' : 'Accès ou données indisponibles'}
+              value={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? activites.length : '—'}
+              hint={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? 'Enregistrées dans AOC' : 'Accès ou données indisponibles'}
               icon={CalendarDays}
             />
           </div>
@@ -307,7 +304,7 @@ export function DepartementDetailPage() {
             <ChartPanel title="Évolution du département" hint="Affectations et retraits sur les 12 derniers mois.">
               <EvolutionMembresChart data={evolution} />
             </ChartPanel>
-            {hasPagePermission(PERMISSIONS.ACTIVITES_READ) && (
+            {permissions.includes(PERMISSIONS.ACTIVITES_READ) && (
               <div className="md:col-span-2">
               <PilotageSyncGate>
                 <section className="rounded-xl border border-slate-200 bg-white p-5">
@@ -378,7 +375,7 @@ export function DepartementDetailPage() {
           <BudgetPanel
             departementId={departement.idDepartement}
             nomDepartement={departement.nom}
-            canRequest={hasPagePermission(PERMISSIONS.BUDGET_REQUEST)}
+            canRequest={permissions.includes(PERMISSIONS.BUDGET_REQUEST)}
             auteur={auteur}
           />
         </PilotageSyncGate>
@@ -395,7 +392,7 @@ export function DepartementDetailPage() {
                 .filter((item) => item.idDepartement !== departement.idDepartement)
                 .map((item) => ({ idUnite: item.idDepartement, nom: item.nom }))),
             ]}
-            canWrite={hasPagePermission(PERMISSIONS.RAPPORTS_CREATE)}
+            canWrite={permissions.includes(PERMISSIONS.RAPPORTS_CREATE)}
             auteur={auteur}
           />
         </PilotageSyncGate>
