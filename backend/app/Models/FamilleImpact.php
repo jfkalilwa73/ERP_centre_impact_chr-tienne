@@ -24,7 +24,7 @@ class FamilleImpact extends Model
         'latitude' => 'float',
         'longitude' => 'float',
         'capacite_max' => 'integer',
-        'heure_reunion' => 'datetime:H:i',
+        'heure_reunion' => 'string',
         'date_creation' => 'datetime',
     ];
 
