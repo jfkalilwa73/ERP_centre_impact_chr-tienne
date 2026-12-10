@@ -14,7 +14,7 @@
     "api:types": "openapi-typescript openapi/openapi-phase-0.yaml --output src/types/api.ts"
   },
   "overrides": {
-    "minimatch": "^11.0.8",
+    "minimatch": "^11.0.12",
     "openapi-typescript": {
       "typescript": "$typescript"
     }
@@ -30,14 +30,14 @@
     "@tanstack/react-table": "^9.2.4",
     "axios": "^1.20.0",
     "clsx": "^2.1.1",
-    "dompurify": "^3.4.14",
+    "dompurify": "^3.5.0",
     "jwt-decode": "^4.0.0",
     "lucide-react": "^1.41.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-dropzone": "^20.1.1",
     "react-hook-form": "^7.87.0",
-    "react-router-dom": "^7.18.3",
+    "react-router-dom": "^7.18.7",
     "recharts": "^3.10.1",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.5.4",
