@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'permission' => \App\Http\Middleware\ExigerPermission::class,
+            'compte.actif' => \App\Http\Middleware\RefuserCompteInactif::class,
         ]);
 
         $middleware->statefulApi();
@@ -31,4 +32,22 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (\App\Exceptions\CompteInaccessibleException $e, Request $request) {
+            if (! $request->is('api/*') && ! $request->expectsJson()) {
+                return null;
+            }
+
+            $response = response()->json([
+                'status' => $e->getStatusCode(),
+                'code' => $e->errorCode,
+                'message' => $e->getMessage(),
+            ], $e->getStatusCode());
+
+            if ($e->retryAfter !== null) {
+                $response->headers->set('Retry-After', (string) $e->retryAfter);
+            }
+
+            return $response;
+        });
     })->create();

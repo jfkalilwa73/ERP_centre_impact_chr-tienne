@@ -31,7 +31,7 @@ Route::prefix('v1')->group(function () {
         ->middleware('signed')
         ->name('personnes.photo');
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'compte.actif'])->group(function () {
         Route::post('/auth/logout', [SessionController::class, 'logout']);
         Route::get('/auth/me', [SessionController::class, 'me']);
 
