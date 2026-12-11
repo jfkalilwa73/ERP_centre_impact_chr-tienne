@@ -95,9 +95,13 @@ export function toApiError(error: unknown): ApiError {
     })
   }
 
+  if (error instanceof Error) {
+    console.error(error)
+  }
+
   return new ApiError({
     status: 0,
     code: 'UNKNOWN_ERROR',
-    message: error instanceof Error ? error.message : 'Une erreur inattendue est survenue.',
+    message: 'Une erreur inattendue est survenue.',
   })
 }
