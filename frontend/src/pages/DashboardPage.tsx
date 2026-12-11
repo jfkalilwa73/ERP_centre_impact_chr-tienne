@@ -21,7 +21,14 @@ import { formatMontant } from '@/features/departements/budget'
 import { useDepartements } from '@/features/departements/hooks'
 import { PilotageConsolide } from '@/features/departements/PilotageConsolide'
 import { getChecklistPreparationCulte, listFamillesDisciples } from '@/features/familles-disciples/api'
-import { getDateChecklistCulte, getProgrammationsFamilles, getProgrammationsVersion, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from '@/features/familles-disciples/checklistDate'
+import {
+  getDateChecklistCulte,
+  getProgrammationsFamilles,
+  getProgrammationsVersion,
+  programmationFamilleDisponible,
+  subscribeDateChecklistCulte,
+  subscribeFamilleProgrammee,
+} from '@/features/familles-disciples/checklistDate'
 import { useFamilles } from '@/features/familles/hooks'
 import { getPilotageSyncStatus, shouldSyncPilotage, subscribePilotageSyncStatus } from '@/features/pilotage/sync'
 import { usePersonnes, usePersonnesAffectations, usePersonnesFamilles } from '@/features/personnes/hooks'
@@ -197,8 +204,10 @@ export function DashboardPage() {
   if (personnesQuery.isSuccess && !personnesCompletes) avertissementsAccueil.push('Les indicateurs de personnes sont incomplets : la liste est limitée aux 100 premiers profils. Un endpoint d’agrégats est nécessaire pour les totaux exacts.')
   if (departementsQuery.isSuccess && !departementsComplets) avertissementsAccueil.push('La liste des départements est limitée aux 100 premiers résultats.')
   if (famillesQuery.isSuccess && !famillesCompletes) avertissementsAccueil.push('La liste des familles d’impact est limitée aux 100 premiers résultats.')
-  if (canFamilles && famillesDisciplesQuery.isSuccess && Object.keys(getProgrammationsFamilles()).length === 0) {
-    avertissementsAccueil.push('Le calendrier ne reçoit pas encore les programmations des Familles des Disciples.')
+  if (canFamilles && famillesDisciplesQuery.isSuccess && !programmationFamilleDisponible) {
+    avertissementsAccueil.push('La programmation des Familles des Disciples sera affichée dès que l’API AOC sera disponible.')
+  } else if (canFamilles && famillesDisciplesQuery.isSuccess && Object.keys(getProgrammationsFamilles()).length === 0) {
+    avertissementsAccueil.push('Aucune programmation de Famille des Disciples n’est enregistrée pour le moment.')
   }
 
   return (
@@ -224,6 +233,8 @@ export function DashboardPage() {
                   ? 'Checklist de la famille momentanément indisponible.'
                   : !departementsComplets
                   ? 'Progression indisponible : tous les départements ne sont pas chargés.'
+                  : !programmationFamilleDisponible
+                  ? 'Progression indisponible : l’API AOC de programmation familiale n’est pas disponible.'
                   : !familleDiscipleCourante
                   ? `Aucune famille des Disciples programmée pour le culte du ${datePreparationCulteLabel}.`
                   : totalPointsCultes === 0
