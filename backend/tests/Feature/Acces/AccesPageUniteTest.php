@@ -69,6 +69,46 @@ class AccesPageUniteTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_chacun_lit_ses_regles_mais_pas_celles_d_un_autre(): void
+    {
+        $lecteur = $this->compteAvec(['departements.read']);
+        $sien = Personne::query()->create([
+            'id_personne' => (string) Str::uuid(),
+            'nom' => 'Chef',
+            'prenom' => 'Local',
+            'statut' => 'actif',
+            'user_id' => $lecteur->id,
+        ]);
+        $autre = Personne::query()->create([
+            'id_personne' => (string) Str::uuid(),
+            'nom' => 'Autre',
+            'prenom' => 'Personne',
+            'statut' => 'actif',
+        ]);
+
+        $this->seConnecter($lecteur);
+
+        $this->getJson("/api/v1/personnes/{$sien->id_personne}/acces-pages")->assertOk();
+        $this->getJson("/api/v1/personnes/{$autre->id_personne}/acces-pages")->assertForbidden();
+    }
+
+    public function test_roles_read_peut_consulter_les_regles_d_une_autre_personne(): void
+    {
+        $lecteur = $this->compteAvec(['roles.read']);
+        $autre = Personne::query()->create([
+            'id_personne' => (string) Str::uuid(),
+            'nom' => 'Autre',
+            'prenom' => 'Personne',
+            'statut' => 'actif',
+        ]);
+
+        $this->seConnecter($lecteur);
+
+        $this->getJson("/api/v1/personnes/{$autre->id_personne}/acces-pages")
+            ->assertOk()
+            ->assertJsonPath('data', []);
+    }
+
     private function departement(): Departement
     {
         $site = Site::query()->create([
