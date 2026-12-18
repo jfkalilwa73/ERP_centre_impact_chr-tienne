@@ -59,7 +59,7 @@ services:
 
   # Crée le bucket photos/documents au démarrage (sinon l’upload profil échoue).
   minio-init:
-    image: cgr.dev/chainguard/minio-client:latest
+    image: cgr.dev/chainguard/minio-client:latest-dev
     container_name: erp_centre_impact_chr-tienne-minio-init
     depends_on:
       - minio
