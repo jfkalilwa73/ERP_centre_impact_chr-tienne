@@ -1,11 +1,17 @@
-import { Outlet, useLocation } from 'react-router-dom'
-import { useApplicationPageAccess, applicationPageFromPath } from '@/features/auth/applicationPageAccess'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import {
+  useApplicationPageAccess,
+  applicationPageFromPath,
+  defaultLandingPath,
+} from '@/features/auth/applicationPageAccess'
 import { ChargementCentre } from '@/components/ui/Chargement'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { Alert } from '@/components/ui/Alert'
+import { useCurrentUser } from '@/stores/authStore'
 
 export function AppPageAccessRoute() {
   const location = useLocation()
+  const user = useCurrentUser()
   const pageAccess = useApplicationPageAccess()
   const page = applicationPageFromPath(location.pathname)
 
@@ -20,7 +26,14 @@ export function AppPageAccessRoute() {
       </Alert>
     )
   }
-  if (!pageAccess.canView(page)) return <ForbiddenPage />
+  if (!pageAccess.canView(page)) {
+    if (page === 'accueil') {
+      const landingPath = defaultLandingPath(user, pageAccess.canView)
+      if (landingPath) return <Navigate to={landingPath} replace />
+    }
+
+    return <ForbiddenPage />
+  }
 
   return <Outlet />
 }
