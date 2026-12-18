@@ -2,9 +2,11 @@ import { useMemo } from 'react'
 import { usePersonneAffectations, usePersonneFamilles } from '@/features/personnes/hooks'
 import { usePersonneUnitPageRules } from '@/features/permissions/unitAccessHooks'
 import { useCurrentUser } from '@/stores/authStore'
-import { canSeeAllUnits, isPastoralRole } from './orgRoles'
+import { PERMISSIONS } from '@/lib/permissions'
+import { canSeeAllUnits, hasEffectivePermission, isPastoralRole } from './orgRoles'
 import { canonicalRoleCode, ROLE_CODES } from '@/lib/roleCodes'
 import type { ApplicationPageId } from './unitPageAccess'
+import type { CurrentUser } from '@/types'
 
 function matchesPath(pathname: string, basePath: string) {
   return pathname === basePath || pathname.startsWith(`${basePath}/`)
@@ -34,6 +36,48 @@ export function applicationPageFromPath(pathname: string): ApplicationPageId | n
 
 function isNotFound(error: unknown) {
   return error instanceof Error && 'status' in error && error.status === 404
+}
+
+/** Choisit une page d’arrivée autorisée pour les rôles qui n’ont pas accès au tableau d’accueil. */
+export function defaultLandingPath(
+  user: CurrentUser | null,
+  canViewPage: (page: ApplicationPageId, roleAllows?: boolean) => boolean,
+): string | null {
+  if (!user || isPastoralRole(user)) return null
+
+  const can = (code: string) => hasEffectivePermission(user, code, user.permissions)
+  const destinations: {
+    path: string
+    permission: boolean
+    page?: ApplicationPageId
+  }[] = [
+    { path: '/personnes', permission: can(PERMISSIONS.MEMBRES_READ), page: 'personnes' },
+    { path: '/familles-disciples', permission: can(PERMISSIONS.FAMILLES_READ) },
+    {
+      path: '/departements',
+      permission: can(PERMISSIONS.DEPARTEMENTS_READ) || can(PERMISSIONS.ROLES_MANAGE),
+      page: 'departements',
+    },
+    { path: '/notifications', permission: can(PERMISSIONS.DEMANDES_READ), page: 'notifications' },
+    { path: '/comptes', permission: can(PERMISSIONS.COMPTES_READ), page: 'comptes' },
+    { path: '/sites', permission: can(PERMISSIONS.SITES_READ), page: 'sites' },
+    {
+      path: '/roles',
+      permission: can(PERMISSIONS.ROLES_READ) || can(PERMISSIONS.ROLES_MANAGE),
+      page: 'roles',
+    },
+    {
+      path: '/audit',
+      permission: can(PERMISSIONS.AUDIT_READ) || can(PERMISSIONS.ROLES_MANAGE),
+      page: 'audit',
+    },
+  ]
+
+  return destinations.find(
+    (destination) =>
+      destination.permission &&
+      (!destination.page || canViewPage(destination.page, destination.permission)),
+  )?.path ?? null
 }
 
 /** Les droits de pages globales sont lus depuis les règles AOC des unités actives. */
