@@ -27,7 +27,11 @@ api.interceptors.request.use((config) => {
   }
 
   const token = useAuthStore.getState().accessToken
-  if (token) {
+  const legacyBearerMockEnabled =
+    import.meta.env.MODE === 'test' ||
+    (import.meta.env.VITE_USE_MOCKS === 'true' && import.meta.env.VITE_APP_ENV !== 'production')
+
+  if (legacyBearerMockEnabled && token) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config

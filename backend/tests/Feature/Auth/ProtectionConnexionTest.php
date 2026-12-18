@@ -17,16 +17,24 @@ class ProtectionConnexionTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
     }
 
-    public function test_cinq_echecs_bloquent_le_compte_quinze_minutes(): void
+    public function test_cinq_echecs_bloquent_le_compte_une_minute_et_renvoient_le_delai(): void
     {
         $user = User::factory()->create(['statut' => 'actif']);
 
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 4; $i++) {
             $this->postJson('/api/v1/auth/login', [
                 'email' => $user->email,
                 'password' => 'mauvais',
             ])->assertUnprocessable();
         }
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'mauvais',
+        ])->assertStatus(429)
+            ->assertJsonPath('code', 'ACCOUNT_LOCKED')
+            ->assertJsonPath('retryAfterSeconds', 60)
+            ->assertHeader('Retry-After', '60');
 
         $user->refresh();
         $this->assertSame(5, $user->failed_login_attempts);
@@ -65,7 +73,22 @@ class ProtectionConnexionTest extends TestCase
     {
         $user = User::factory()->create(['statut' => 'actif']);
 
-        for ($i = 0; $i < 9; $i++) {
+        for ($i = 0; $i < 4; $i++) {
+            $this->postJson('/api/v1/auth/login', [
+                'email' => $user->email,
+                'password' => 'mauvais',
+            ])->assertUnprocessable();
+        }
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'mauvais',
+        ])->assertStatus(429)
+            ->assertJsonPath('code', 'ACCOUNT_LOCKED');
+
+        $user->forceFill(['login_locked_until' => now()->subSecond()])->save();
+
+        for ($i = 0; $i < 4; $i++) {
             $this->postJson('/api/v1/auth/login', [
                 'email' => $user->email,
                 'password' => 'mauvais',

@@ -4,8 +4,8 @@ import { startPilotageSync } from '@/features/pilotage/sync'
 import { useAuthStore, useIsAuthenticated } from '@/stores/authStore'
 import type { ApiError } from '@/lib/apiError'
 import { storeLoginNotice } from '@/lib/loginNotice'
-import type { LoginRequest, LoginResponse } from '@/types'
 import { getCurrentUser, login, logout } from './api'
+import type { LoginCredentials, LoginResult } from './types'
 
 export const authKeys = {
   me: ['auth', 'me'] as const,
@@ -18,7 +18,7 @@ export function invalidateCurrentUser(queryClient: ReturnType<typeof useQueryCli
 export function useLogin() {
   const openSession = useAuthStore((state) => state.openSession)
 
-  return useMutation<LoginResponse, ApiError, LoginRequest>({
+  return useMutation<LoginResult, ApiError, LoginCredentials>({
     mutationFn: login,
     meta: { successMessage: false },
     onSuccess: openSession,

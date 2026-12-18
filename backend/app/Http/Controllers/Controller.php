@@ -20,7 +20,7 @@ use OpenApi\Attributes as OA;
     securityScheme: "cookieAuth",
     type: "apiKey",
     in: "cookie",
-    name: "laravel_session",
+    name: "erp-eglise-session",
     description: "Cookie de session Sanctum (HttpOnly). Après POST /api/v1/auth/login, le navigateur l'envoie tout seul."
 )]
 class Controller extends BaseController

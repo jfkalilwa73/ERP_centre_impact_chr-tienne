@@ -47,6 +47,18 @@ class SessionController extends Controller
                                 new OA\Property(property: 'name', type: 'string', example: 'Administrateur fonctionnel'),
                                 new OA\Property(property: 'email', type: 'string', example: 'elieilunga007@gmail.com'),
                                 new OA\Property(property: 'statut', type: 'string', example: 'actif'),
+                                new OA\Property(
+                                    property: 'permissions',
+                                    type: 'array',
+                                    items: new OA\Items(type: 'string'),
+                                ),
+                                new OA\Property(property: 'compte', type: 'object'),
+                                new OA\Property(property: 'personne', type: 'object'),
+                                new OA\Property(
+                                    property: 'roles',
+                                    type: 'array',
+                                    items: new OA\Items(type: 'object'),
+                                ),
                             ],
                             type: 'object'
                         ),
@@ -54,6 +66,11 @@ class SessionController extends Controller
                 )
             ),
             new OA\Response(response: 422, description: 'Identifiants incorrects ou champs invalides'),
+            new OA\Response(response: 403, description: 'Compte suspendu ou désactivé'),
+            new OA\Response(
+                response: 429,
+                description: 'Compte temporairement bloqué après cinq échecs ; consulter retryAfterSeconds',
+            ),
         ]
     )]
     public function login(LoginRequest $request): SessionResource
@@ -103,6 +120,18 @@ class SessionController extends Controller
                                 new OA\Property(property: 'name', type: 'string', example: 'Administrateur fonctionnel'),
                                 new OA\Property(property: 'email', type: 'string', example: 'elieilunga007@gmail.com'),
                                 new OA\Property(property: 'statut', type: 'string', example: 'actif'),
+                                new OA\Property(
+                                    property: 'permissions',
+                                    type: 'array',
+                                    items: new OA\Items(type: 'string'),
+                                ),
+                                new OA\Property(property: 'compte', type: 'object'),
+                                new OA\Property(property: 'personne', type: 'object'),
+                                new OA\Property(
+                                    property: 'roles',
+                                    type: 'array',
+                                    items: new OA\Items(type: 'object'),
+                                ),
                             ],
                             type: 'object'
                         ),
@@ -110,6 +139,7 @@ class SessionController extends Controller
                 )
             ),
             new OA\Response(response: 401, description: 'Non authentifié'),
+            new OA\Response(response: 403, description: 'Compte suspendu ou désactivé'),
         ]
     )]
     public function me(Request $request): SessionResource

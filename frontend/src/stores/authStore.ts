@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { hasEffectivePermission } from '@/features/auth/orgRoles'
-import type { CurrentUser, LoginResponse } from '@/types'
+import type { CurrentUser } from '@/types'
+import type { LoginResult } from '@/features/auth/types'
 
 type SessionProfil = {
   id: number
@@ -16,7 +17,7 @@ type AuthState = {
   accessToken: string | null
   profil: SessionProfil | null
   user: CurrentUser | null
-  openSession: (response: LoginResponse) => void
+  openSession: (response: LoginResult) => void
   setUser: (user: CurrentUser) => void
   closeSession: () => void
 }

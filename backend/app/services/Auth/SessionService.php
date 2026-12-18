@@ -5,6 +5,7 @@ namespace App\Services\Auth;
 use App\Exceptions\CompteInaccessibleException;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -14,43 +15,59 @@ class SessionService
 
     private const ECHECS_AVANT_SUSPENSION = 10;
 
-    private const DUREE_BLOCAGE_MINUTES = 15;
+    private const DUREE_BLOCAGE_SECONDES = 60;
 
     public function login(string $email, string $password): User
     {
-        $user = User::query()->where('email', $email)->first();
+        [$user, $failure] = DB::transaction(function () use ($email, $password): array {
+            $user = User::query()
+                ->where('email', $email)
+                ->lockForUpdate()
+                ->first();
 
-        if (! $user || ! Hash::check($password, $user->password)) {
-            if ($user && $user->statut === 'actif') {
-                $this->enregistrerEchec($user);
-                $user->refresh();
-                if ($user->statut === 'suspendu') {
-                    $this->refuserCompte($user);
-                }
+            if (! $user) {
+                return [null, $this->identifiantsInvalides()];
             }
 
-            throw ValidationException::withMessages([
-                'email' => ['Identifiants incorrects.'],
-            ]);
+            if ($user->statut === 'actif' && $user->login_locked_until?->isFuture()) {
+                return [null, $this->erreurCompteBloque($user)];
+            }
+
+            if (! Hash::check($password, $user->password)) {
+                if ($user->statut === 'actif') {
+                    $this->enregistrerEchec($user);
+
+                    if ($user->statut === 'suspendu') {
+                        return [null, $this->erreurCompteSuspendu()];
+                    }
+
+                    if ($user->login_locked_until?->isFuture()) {
+                        return [null, $this->erreurCompteBloque($user)];
+                    }
+                }
+
+                return [null, $this->identifiantsInvalides()];
+            }
+
+            if ($user->statut !== 'actif') {
+                return [null, $this->erreurCompteInaccessible($user)];
+            }
+
+            $user->forceFill([
+                'failed_login_attempts' => 0,
+                'login_locked_until' => null,
+            ])->save();
+
+            return [$user, null];
+        });
+
+        if ($failure instanceof \Throwable) {
+            throw $failure;
         }
 
-        if ($user->statut !== 'actif') {
-            $this->refuserCompte($user);
+        if (! $user instanceof User) {
+            throw new \LogicException('La connexion ne possède pas de compte utilisateur.');
         }
-
-        if ($user->login_locked_until?->isFuture()) {
-            throw new CompteInaccessibleException(
-                'ACCOUNT_LOCKED',
-                'Compte temporairement bloqué après plusieurs échecs. Réessayez plus tard.',
-                429,
-                max(1, (int) ceil(now()->diffInSeconds($user->login_locked_until))),
-            );
-        }
-
-        $user->forceFill([
-            'failed_login_attempts' => 0,
-            'login_locked_until' => null,
-        ])->save();
 
         Auth::guard('web')->login($user);
         session()->regenerate();
@@ -76,18 +93,48 @@ class SessionService
             $attributs['date_desactivation'] = now();
             $attributs['login_locked_until'] = null;
             $attributs['auth_version'] = (int) $user->auth_version + 1;
-        } elseif ($tentatives >= self::ECHECS_AVANT_BLOCAGE) {
-            $attributs['login_locked_until'] = now()->addMinutes(self::DUREE_BLOCAGE_MINUTES);
+        } elseif ($tentatives === self::ECHECS_AVANT_BLOCAGE) {
+            $attributs['login_locked_until'] = now()->addSeconds(self::DUREE_BLOCAGE_SECONDES);
         }
 
         $user->forceFill($attributs)->save();
     }
 
-    private function refuserCompte(User $user): never
+    private function identifiantsInvalides(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'email' => ['Identifiants incorrects.'],
+        ]);
+    }
+
+    private function erreurCompteBloque(User $user): CompteInaccessibleException
+    {
+        $dateDeDeblocage = $user->login_locked_until;
+        $retryAfterSeconds = $dateDeDeblocage
+            ? max(1, (int) ceil(now()->diffInSeconds($dateDeDeblocage)))
+            : self::DUREE_BLOCAGE_SECONDES;
+
+        return new CompteInaccessibleException(
+            'ACCOUNT_LOCKED',
+            'Compte temporairement bloqué après cinq échecs. Respectez le délai affiché avant de réessayer.',
+            429,
+            $retryAfterSeconds,
+        );
+    }
+
+    private function erreurCompteSuspendu(): CompteInaccessibleException
+    {
+        return new CompteInaccessibleException(
+            'ACCOUNT_SUSPENDED',
+            'Votre compte est suspendu après plusieurs échecs. Contactez l’administrateur pour rétablir l’accès.',
+        );
+    }
+
+    private function erreurCompteInaccessible(User $user): CompteInaccessibleException
     {
         $suspendu = $user->statut === 'suspendu';
 
-        throw new CompteInaccessibleException(
+        return new CompteInaccessibleException(
             $suspendu ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_DISABLED',
             $suspendu
                 ? 'Votre compte est suspendu. Contactez l’administrateur pour rétablir l’accès.'

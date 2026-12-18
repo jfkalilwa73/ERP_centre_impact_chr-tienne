@@ -1,8 +1,9 @@
 import axios from 'axios'
 import { api } from '@/lib/apiClient'
 import { ApiError } from '@/lib/apiError'
-import type { CurrentUser, LoginRequest, LoginResponse } from '@/types'
+import type { CurrentUser, LoginResponse } from '@/types'
 import { currentUserFromSession, type SessionPayload } from './sessionUser'
+import type { LoginCredentials, LoginResult } from './types'
 
 function csrfCookieUrl(): string {
   const base = import.meta.env.VITE_API_URL
@@ -20,8 +21,18 @@ export async function ensureCsrfCookie(): Promise<void> {
   })
 }
 
-function isLoginResponse(body: unknown): body is LoginResponse {
-  return Boolean(body && typeof body === 'object' && 'utilisateur' in body && 'accessToken' in body)
+type LegacyTokenLoginResponse = LoginResult & {
+  accessToken: string
+}
+
+function isLegacyTokenLoginResponse(body: unknown): body is LegacyTokenLoginResponse {
+  return Boolean(
+    body &&
+      typeof body === 'object' &&
+      'utilisateur' in body &&
+      'accessToken' in body &&
+      typeof body.accessToken === 'string',
+  )
 }
 
 function isCurrentUser(body: unknown): body is CurrentUser {
@@ -30,25 +41,38 @@ function isCurrentUser(body: unknown): body is CurrentUser {
   )
 }
 
-function loginResponseFromSession(session: SessionPayload): LoginResponse {
-  return {
-    accessToken: '',
-    refreshToken: '',
-    tokenType: 'Bearer',
-    accessTokenExpiresIn: 3600,
-    refreshTokenExpiresIn: 604800,
-    utilisateur: currentUserFromSession(session),
-  }
+function isSessionLoginResponse(body: unknown): body is LoginResponse {
+  return Boolean(
+    body &&
+      typeof body === 'object' &&
+      'data' in body &&
+      body.data &&
+      typeof body.data === 'object' &&
+      'compte' in body.data &&
+      'personne' in body.data,
+  )
 }
 
-export async function login(payload: LoginRequest): Promise<LoginResponse> {
+export async function login(payload: LoginCredentials): Promise<LoginResult> {
   await ensureCsrfCookie()
-  const { data } = await api.post<LoginResponse | { data: SessionPayload }>('/auth/login', {
+  const { data } = await api.post<LoginResponse | LegacyTokenLoginResponse>('/auth/login', {
     email: payload.email,
     password: payload.motDePasse,
-    motDePasse: payload.motDePasse,
   })
-  const response = isLoginResponse(data) ? data : loginResponseFromSession(data.data)
+  let response: LoginResult
+
+  if (isLegacyTokenLoginResponse(data)) {
+    response = data
+  } else if (isSessionLoginResponse(data)) {
+    response = { utilisateur: currentUserFromSession(data.data as SessionPayload) }
+  } else {
+    throw new ApiError({
+      status: 502,
+      code: 'INVALID_AUTH_RESPONSE',
+      message: 'Le serveur a renvoyé une réponse de connexion inattendue.',
+    })
+  }
+
   const statut = response.utilisateur.compte.statut
 
   if (statut !== 'actif') {
