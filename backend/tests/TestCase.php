@@ -2,7 +2,11 @@
 
 namespace Tests;
 
+use App\Models\PermissionMetier;
+use App\Models\RoleMetier;
+use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Str;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -34,5 +38,30 @@ abstract class TestCase extends BaseTestCase
         $app['db']->purge('pgsql');
 
         return $app;
+    }
+
+    protected function accorderDroits(User $user, string ...$codes): void
+    {
+        $role = RoleMetier::query()->create([
+            'id_role' => (string) Str::uuid(),
+            'code' => 'ROLE_'.strtoupper(Str::random(6)),
+            'nom' => 'Rôle test',
+            'actif' => true,
+        ]);
+
+        foreach ($codes as $code) {
+            [$module, $action] = explode('.', $code, 2);
+            $permission = PermissionMetier::query()->create([
+                'id_permission' => (string) Str::uuid(),
+                'code' => $code,
+                'module' => $module,
+                'action' => $action,
+                'description' => $code,
+                'actif' => true,
+            ]);
+            $role->permissions()->attach($permission->id_permission);
+        }
+
+        $user->rolesMetier()->attach($role->id_role, ['actif' => true]);
     }
 }

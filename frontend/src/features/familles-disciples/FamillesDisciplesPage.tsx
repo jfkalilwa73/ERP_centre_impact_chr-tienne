@@ -15,7 +15,7 @@ import { useDepartements } from '@/features/departements/hooks'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import { PERMISSIONS } from '@/lib/permissions'
 import { syncAlertes } from '@/features/notifications/alertes'
-import { getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, programmationFamilleDisponible, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
+import { chargerProgrammationsFamilles, getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, programmationFamilleDisponible, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
 import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDisciples, type FamilleDisciple } from './api'
 import { FamilleDiscipleOperations, GraphiqueCroissanceFamille } from './FamilleDiscipleOperations'
 
@@ -312,14 +312,29 @@ function CalendrierProgrammationFamilles({
   peutProgrammer: boolean
   onDateSelect: (date: string) => void
 }) {
+  const queryClient = useQueryClient()
   const [semaineSelectionnee, setSemaineSelectionnee] = useState(() => debutSemaine(dateCulte))
   const [moisAffiche, setMoisAffiche] = useState(() => {
     const date = dateDepuisCle(dateCulte)
     return new Date(date.getFullYear(), date.getMonth(), 1, 12)
   })
   const [programmationsVersion, setProgrammationsVersion] = useState(0)
+  const [sauvegardeProgrammation, setSauvegardeProgrammation] = useState(false)
+  const [erreurProgrammation, setErreurProgrammation] = useState('')
   useEffect(() => subscribeFamilleProgrammee(() => setProgrammationsVersion((version) => version + 1)), [])
   void programmationsVersion
+
+  const debutMoisCalendrier = new Date(moisAffiche.getFullYear(), moisAffiche.getMonth(), 1, 12)
+  debutMoisCalendrier.setDate(debutMoisCalendrier.getDate() - ((debutMoisCalendrier.getDay() + 6) % 7))
+  const finMoisCalendrier = new Date(moisAffiche.getFullYear(), moisAffiche.getMonth() + 1, 0, 12)
+  finMoisCalendrier.setDate(finMoisCalendrier.getDate() + (6 - ((finMoisCalendrier.getDay() + 6) % 7)))
+  const dateDebutCalendrier = cleDate(debutMoisCalendrier)
+  const dateFinCalendrier = cleDate(finMoisCalendrier)
+  const programmationsQuery = useQuery({
+    queryKey: ['familles-disciples', 'programmations', dateDebutCalendrier, dateFinCalendrier],
+    queryFn: () => chargerProgrammationsFamilles(dateDebutCalendrier, dateFinCalendrier),
+    staleTime: 30_000,
+  })
 
   const programmations = getProgrammationsFamilles()
   const joursDansMois = new Date(moisAffiche.getFullYear(), moisAffiche.getMonth() + 1, 0).getDate()
@@ -360,11 +375,20 @@ function CalendrierProgrammationFamilles({
     onDateSelect(dimancheSemaine(lundi))
   }
 
-  function affecterFamille(familleId: string) {
-    if (weekEnded || !programmationFamilleDisponible) return
-    setFamilleProgrammee(semaineSelectionnee, familleId)
-    onDateSelect(dimancheSemaine(semaineSelectionnee))
-    syncAlertes()
+  async function affecterFamille(familleId: string) {
+    if (weekEnded || sauvegardeProgrammation) return
+    setSauvegardeProgrammation(true)
+    setErreurProgrammation('')
+    try {
+      await setFamilleProgrammee(semaineSelectionnee, familleId)
+      await queryClient.invalidateQueries({ queryKey: ['familles-disciples', 'programmations'] })
+      onDateSelect(dimancheSemaine(semaineSelectionnee))
+      syncAlertes()
+    } catch {
+      setErreurProgrammation('La programmation n’a pas pu être enregistrée. Réessayez.')
+    } finally {
+      setSauvegardeProgrammation(false)
+    }
   }
 
   return (
@@ -377,12 +401,14 @@ function CalendrierProgrammationFamilles({
         <div className="w-full sm:max-w-xs">
           <p className="mb-1 text-xs font-semibold text-slate-600">Famille responsable · semaine du {libelleSemaineSelectionnee}</p>
           {peutProgrammer ? (
-            <select aria-label={`Famille responsable pour la semaine du ${libelleSemaineSelectionnee}`} value={familleSelectionnee} onChange={(event) => affecterFamille(event.target.value)} disabled={weekEnded || !programmationFamilleDisponible} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
+            <select aria-label={`Famille responsable pour la semaine du ${libelleSemaineSelectionnee}`} value={familleSelectionnee} onChange={(event) => void affecterFamille(event.target.value)} disabled={weekEnded || !programmationFamilleDisponible || sauvegardeProgrammation || programmationsQuery.isLoading || programmationsQuery.isError} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
               <option value="">Aucune famille programmée</option>
               {families.map((family) => <option key={family.idFamilleDisciple} value={family.idFamilleDisciple}>{family.nom}</option>)}
             </select>
           ) : <p className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">{families.find((family) => family.idFamilleDisciple === familleSelectionnee)?.nom ?? 'Aucune famille programmée'}</p>}
-          {!programmationFamilleDisponible && <p role="status" className="mt-1 text-xs text-slate-600">La programmation sera disponible dès que l’API AOC correspondante sera publiée.</p>}
+          {programmationsQuery.isLoading && <p role="status" className="mt-1 text-xs text-slate-600">Chargement des programmations enregistrées…</p>}
+          {programmationsQuery.isError && <p role="alert" className="mt-1 text-xs text-rose-700">Impossible de charger les programmations enregistrées.</p>}
+          {erreurProgrammation && <p role="alert" className="mt-1 text-xs text-rose-700">{erreurProgrammation}</p>}
         </div>
       </div>
       <div className="mt-3 flex items-center justify-end gap-2">

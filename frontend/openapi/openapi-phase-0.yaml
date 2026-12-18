@@ -35,6 +35,10 @@ tags:
     description: Structure organisationnelle de la Phase 0
   - name: Familles d'impact
     description: Cellules de proximité et appartenance des personnes
+  - name: Familles des Disciples
+    description: Programmation hebdomadaire des familles et suivi des nouveaux venus
+  - name: Accueil
+    description: Indicateurs agrégés réservés au pasteur et au conseil pastoral
   - name: Audit
     description: Consultation des traces créées automatiquement
 
@@ -170,6 +174,22 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer, example: 42 }
 
+    AccueilUniteIndicateur:
+      type: object
+      required: [id, effectif, entreesMois]
+      properties:
+        id: { type: string, format: uuid }
+        effectif: { type: integer, minimum: 0 }
+        entreesMois: { type: integer, minimum: 0 }
+
+    ProgrammationFamilleDisciple:
+      type: object
+      required: [semaineDebut, familleId, familleNom]
+      properties:
+        semaineDebut: { type: string, format: date, description: Lundi de la semaine programmée }
+        familleId: { type: string, format: uuid }
+        familleNom: { type: string }
+
     # --------------------------------------------------------
     # AUTHENTIFICATION
     # CIBLE : formulaire React de connexion
@@ -300,6 +320,7 @@ components:
       minProperties: 1
       properties:
         email: { type: string, format: email }
+        motDePasse: { type: string, format: password, minLength: 8, description: Si renseigné, remplace le mot de passe actuel et révoque les sessions existantes. }
         statut: { $ref: '#/components/schemas/CompteStatut' }
         mfaActive: { type: boolean }
 
@@ -1612,6 +1633,123 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenError' }
         '404': { $ref: '#/components/responses/NotFoundError' }
         '409': { $ref: '#/components/responses/ConflictError' }
+
+  # ----------------------------------------------------------
+  # ACCUEIL & PROGRAMMATION DES FAMILLES DES DISCIPLES
+  # ----------------------------------------------------------
+  /accueil/indicateurs:
+    get:
+      tags: [Accueil]
+      operationId: getAccueilIndicateurs
+      summary: Lire les indicateurs agrégés de l’accueil
+      description: |
+        Retourne des agrégats calculés par PostgreSQL, sans transmettre les fiches individuelles.
+        Réservé aux comptes ayant le rôle PASTEUR ou CONSEIL_PASTORAL.
+      responses:
+        '200':
+          description: Indicateurs de membres, responsabilités et effectifs par unité
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      totaux:
+                        type: object
+                        properties:
+                          membresEglise: { type: integer }
+                          nouveauxMembresMois: { type: integer }
+                          responsables: { type: integer }
+                          nouveauxResponsablesMois: { type: integer }
+                      repartition:
+                        type: object
+                        properties:
+                          hommes: { type: integer }
+                          femmes: { type: integer }
+                          enfants: { type: integer }
+                      croissance:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            mois: { type: string, pattern: '^\d{4}-\d{2}$', example: '2026-12' }
+                            effectif: { type: integer }
+                      departements:
+                        type: array
+                        items: { $ref: '#/components/schemas/AccueilUniteIndicateur' }
+                      familles:
+                        type: array
+                        items: { $ref: '#/components/schemas/AccueilUniteIndicateur' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+
+  /familles-disciples/programmations:
+    get:
+      tags: [Familles des Disciples]
+      operationId: listProgrammationsFamillesDisciples
+      summary: Lister les familles programmées sur une période
+      parameters:
+        - name: dateDebut
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: dateFin
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Programmations dont le lundi de début est compris dans la période
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProgrammationFamilleDisciple' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /familles-disciples/programmations/{semaineDebut}:
+    put:
+      tags: [Familles des Disciples]
+      operationId: updateProgrammationFamilleDisciple
+      summary: Affecter ou retirer une famille pour une semaine
+      description: La date de début est un lundi. familleId à null retire la programmation; une semaine passée est verrouillée.
+      parameters:
+        - name: semaineDebut
+          in: path
+          required: true
+          schema: { type: string, format: date }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [familleId]
+              properties:
+                familleId: { type: string, format: uuid, nullable: true }
+      responses:
+        '200':
+          description: Programmation enregistrée ou retirée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/ProgrammationFamilleDisciple' }
+                    nullable: true
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   # ----------------------------------------------------------
   # AUDIT — LECTURE SEULE

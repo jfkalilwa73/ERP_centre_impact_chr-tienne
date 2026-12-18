@@ -23,4 +23,11 @@ class VerifierDroitService
             'roles_source' => $roles->pluck('id_role')->values()->all(),
         ];
     }
+
+    public function exiger(?User $user, string $permissionCode): void
+    {
+        if (! $user || ! $this->verifier($user, $permissionCode)['autorise']) {
+            abort(403, 'Permission requise : '.$permissionCode.'.');
+        }
+    }
 }

@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CarteOsm } from '@/features/familles/CarteOsm'
@@ -42,16 +43,14 @@ import {
   listAllActivitesFamille,
   subscribeActivitesFamille,
 } from '@/features/familles/activites'
+import { contributionsMensuelles } from './indicateurs'
+import type { AccueilIndicateurs } from './api'
 import {
-  contributionsMensuelles,
-  croissanceEglise,
-  estDime,
-  estOffrande,
-  progressionCultes,
-  repartitionMembres,
-  sommeMois,
-  sommeMotifs,
-} from './indicateurs'
+  chargerProgrammationsFamilles,
+  getDetailsProgrammationsFamilles,
+  getProgrammationsVersion,
+  subscribeFamilleProgrammee,
+} from '@/features/familles-disciples/checklistDate'
 
 const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 
@@ -60,8 +59,6 @@ const COULEURS_MEMBRES: Record<string, string> = {
   Hommes: '#3c0173',
   Enfants: '#ecb708',
 }
-
-const ORDRE_MEMBRES = ['Femmes', 'Hommes', 'Enfants']
 
 const BLEUS_CONTRIBUTIONS = ['#d6e6f5', '#b7d2ee', '#8fb8e4', '#5b93cf', '#2f6eaf', '#1e3a5f']
 
@@ -79,36 +76,11 @@ const LIBELLES_MARQUES = [
   { id: 'planification', label: 'Planification' },
 ] as const
 
-type MembreAccueil = {
-  sexe?: string | null
-  dateNaissance?: string | null
-  dateCreation?: string | null
-  statut?: string | null
-}
-
-export function useProgressionCultes(departements: { id: string; nom: string }[]) {
-  useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
-  return progressionCultes(departements, listAllActivites())
-}
-
-export function useContributionsAccueil() {
-  useSyncExternalStore(subscribeBudget, getBudgetVersion, getBudgetVersion)
-  const rentrees = listToutesRentrees()
-  return {
-    offrandes: sommeMotifs(rentrees, estOffrande),
-    dimes: sommeMotifs(rentrees, estDime),
-    total: rentrees.reduce((sum, item) => sum + item.montant, 0),
-    offrandesMois: sommeMois(rentrees, estOffrande),
-    dimesMois: sommeMois(rentrees, estDime),
-  }
-}
-
 export function AccueilTableaux({
   departements,
   familles,
-  personnes = [],
-  personnesCompletes = true,
-  programmationsFamilles = [],
+  indicateurs,
+  showFinance,
 }: {
   departements: { id: string; nom: string }[]
   familles: {
@@ -118,17 +90,44 @@ export function AccueilTableaux({
     longitude?: number | null
     personnes?: number
   }[]
-  personnes?: MembreAccueil[]
-  personnesCompletes?: boolean
-  programmationsFamilles?: { date: string; familleId: string; familleNom: string }[]
+  indicateurs?: AccueilIndicateurs
+  showFinance: boolean
 }) {
   useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
   useSyncExternalStore(subscribeActivitesFamille, getActivitesFamilleVersion, getActivitesFamilleVersion)
   useSyncExternalStore(subscribeBudget, getBudgetVersion, getBudgetVersion)
 
   const [moisVisible, setMoisVisible] = useState(() => debutMois(new Date()))
-  const membres = ORDRE_MEMBRES.map((nom) => repartitionMembres(personnes).find((item) => item.nom === nom)!)
-  const croissance = croissanceEglise(personnes)
+  const debutCalendrier = new Date(moisVisible.getFullYear(), moisVisible.getMonth(), 1)
+  debutCalendrier.setDate(debutCalendrier.getDate() - ((debutCalendrier.getDay() + 6) % 7))
+  const finCalendrier = new Date(moisVisible.getFullYear(), moisVisible.getMonth() + 1, 0)
+  finCalendrier.setDate(finCalendrier.getDate() + (6 - ((finCalendrier.getDay() + 6) % 7)))
+  const dateDebutProgrammations = cleDate(debutCalendrier)
+  const dateFinProgrammations = cleDate(finCalendrier)
+  const versionProgrammations = useSyncExternalStore(
+    subscribeFamilleProgrammee,
+    getProgrammationsVersion,
+    getProgrammationsVersion,
+  )
+  void versionProgrammations
+  const programmationsQuery = useQuery({
+    queryKey: ['familles-disciples', 'programmations', dateDebutProgrammations, dateFinProgrammations],
+    queryFn: () => chargerProgrammationsFamilles(dateDebutProgrammations, dateFinProgrammations),
+    staleTime: 30_000,
+  })
+  const programmationsFamilles = Object.values(getDetailsProgrammationsFamilles()).map((item) => {
+    const dimanche = new Date(`${item.semaineDebut}T12:00:00`)
+    dimanche.setDate(dimanche.getDate() + 6)
+    return { date: cleDate(dimanche), familleId: item.familleId, familleNom: item.familleNom }
+  })
+  const membres = indicateurs
+    ? [
+        { nom: 'Hommes', total: indicateurs.repartition.hommes },
+        { nom: 'Femmes', total: indicateurs.repartition.femmes },
+        { nom: 'Enfants', total: indicateurs.repartition.enfants },
+      ]
+    : []
+  const croissance = indicateurs?.croissance ?? []
   const totalMembres = membres.reduce((sum, item) => sum + item.total, 0)
   const contributions = contributionsMensuelles(listToutesRentrees())
   const famillesPlacees = familles.flatMap((famille) => {
@@ -185,7 +184,7 @@ export function AccueilTableaux({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panneau decalage={0} titre="Contributions mensuelles" sousTitre="Offrandes et cotisations enregistrées.">
+        {showFinance && <Panneau decalage={0} titre="Contributions mensuelles" sousTitre="Offrandes et cotisations enregistrées.">
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={contributions} barCategoryGap="30%">
@@ -212,10 +211,10 @@ export function AccueilTableaux({
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </Panneau>
+        </Panneau>}
 
-        <Panneau decalage={90} titre="Croissance de l'église" sousTitre="Effectif cumulé sur les douze derniers mois.">
-          {personnesCompletes ? (
+        <Panneau className={showFinance ? undefined : 'lg:col-span-2'} decalage={90} titre="Croissance de l'église" sousTitre="Effectif cumulé sur les douze derniers mois.">
+          {indicateurs ? (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={croissance}>
@@ -235,7 +234,7 @@ export function AccueilTableaux({
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Panneau decalage={0} titre="Répartition des membres" sousTitre="Hommes, femmes et enfants de moins de 18 ans.">
-          {personnesCompletes ? <div className="flex flex-1 flex-col items-center justify-center gap-8">
+          {indicateurs ? <div className="flex flex-1 flex-col items-center justify-center gap-8">
             <div className="relative h-44 w-44 shrink-0">
               {totalMembres === 0 ? (
                 <span className="absolute inset-3 rounded-full border-[18px] border-slate-200" aria-hidden="true" />
@@ -358,6 +357,11 @@ export function AccueilTableaux({
               </li>
             ))}
           </ul>
+          {programmationsQuery.isError && (
+            <p role="status" className="mt-3 text-sm text-rose-700">
+              Les programmations familiales de ce mois n’ont pas pu être chargées.
+            </p>
+          )}
         </Panneau>
       </div>
     </div>
@@ -486,7 +490,15 @@ function debutMois(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1)
 }
 
+function cleDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
 function libelleMoisCourt(mois: string) {
+  if (/^\d{4}-\d{2}$/.test(mois)) {
+    const date = new Date(`${mois}-01T12:00:00`)
+    return new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(date).replace('.', '')
+  }
   const propre = mois.replace('.', '')
   return propre.charAt(0).toUpperCase() + propre.slice(1)
 }

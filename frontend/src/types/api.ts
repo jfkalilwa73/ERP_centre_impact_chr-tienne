@@ -537,6 +537,64 @@ export interface paths {
         patch: operations["updateFamille"];
         trace?: never;
     };
+    "/accueil/indicateurs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lire les indicateurs agrégés de l’accueil
+         * @description Retourne des agrégats calculés par PostgreSQL, sans transmettre les fiches individuelles.
+         *     Réservé aux comptes ayant le rôle PASTEUR ou CONSEIL_PASTORAL.
+         */
+        get: operations["getAccueilIndicateurs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/familles-disciples/programmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lister les familles programmées sur une période */
+        get: operations["listProgrammationsFamillesDisciples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/familles-disciples/programmations/{semaineDebut}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Affecter ou retirer une famille pour une semaine
+         * @description La date de début est un lundi. familleId à null retire la programmation; une semaine passée est verrouillée.
+         */
+        put: operations["updateProgrammationFamilleDisciple"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit-logs": {
         parameters: {
             query?: never;
@@ -601,6 +659,22 @@ export interface components {
             limit: number;
             /** @example 42 */
             total: number;
+        };
+        AccueilUniteIndicateur: {
+            /** Format: uuid */
+            id: string;
+            effectif: number;
+            entreesMois: number;
+        };
+        ProgrammationFamilleDisciple: {
+            /**
+             * Format: date
+             * @description Lundi de la semaine programmée
+             */
+            semaineDebut: string;
+            /** Format: uuid */
+            familleId: string;
+            familleNom: string;
         };
         LoginRequest: {
             /**
@@ -715,7 +789,7 @@ export interface components {
             email?: string;
             /**
              * Format: password
-             * @description Présent seulement si l’administrateur réinitialise l’accès.
+             * @description Si renseigné
              */
             motDePasse?: string;
             statut?: components["schemas"]["CompteStatut"];
@@ -2494,6 +2568,111 @@ export interface operations {
             403: components["responses"]["ForbiddenError"];
             404: components["responses"]["NotFoundError"];
             409: components["responses"]["ConflictError"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    getAccueilIndicateurs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Indicateurs de membres, responsabilités et effectifs par unité */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            totaux?: {
+                                membresEglise?: number;
+                                nouveauxMembresMois?: number;
+                                responsables?: number;
+                                nouveauxResponsablesMois?: number;
+                            };
+                            repartition?: {
+                                hommes?: number;
+                                femmes?: number;
+                                enfants?: number;
+                            };
+                            croissance?: {
+                                /** @example 2026-12 */
+                                mois?: string;
+                                effectif?: number;
+                            }[];
+                            departements?: components["schemas"]["AccueilUniteIndicateur"][];
+                            familles?: components["schemas"]["AccueilUniteIndicateur"][];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+        };
+    };
+    listProgrammationsFamillesDisciples: {
+        parameters: {
+            query: {
+                dateDebut: string;
+                dateFin: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Programmations dont le lundi de début est compris dans la période */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ProgrammationFamilleDisciple"][];
+                    };
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    updateProgrammationFamilleDisciple: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                semaineDebut: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    familleId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Programmation enregistrée ou retirée */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ProgrammationFamilleDisciple"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
             422: components["responses"]["ValidationError"];
         };
     };

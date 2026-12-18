@@ -57,11 +57,26 @@ services:
     networks:
       - net_laravel
 
+  # Crée le bucket photos/documents au démarrage (sinon l’upload profil échoue).
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    container_name: erp_centre_impact_chr-tienne-minio-init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 minio_access minio_secret; do sleep 1; done;
+      mc mb -p local/erp-documents || true;
+      exit 0;
+      "
+    networks:
+      - net_laravel
+
   mailpit:
     image: axllent/mailpit
     container_name: erp_centre_impact_chr-tienne-mailpit
     ports:
-      - "1025:1025"
+      - "1026:1025"
       - "8025:8025"
     networks:
       - net_laravel
@@ -75,6 +90,7 @@ services:
       - "8000:80"
     volumes:
       - ./backend:/var/www/html
+      - erp_centre_impact_chr-tienne_backend_vendor:/var/www/html/vendor
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
@@ -95,6 +111,7 @@ services:
       - postgres
       - redis
       - minio
+      - minio-init
       - mailpit
     networks:
       - net_laravel
@@ -128,6 +145,8 @@ volumes:
     name: erp_centre_impact_chr-tienne_pgadmin_data
   erp_centre_impact_chr-tienne_frontend_node_modules:
     name: erp_centre_impact_chr-tienne_frontend_node_modules
+  erp_centre_impact_chr-tienne_backend_vendor:
+    name: erp_centre_impact_chr-tienne_backend_vendor
 
 networks:
   net_laravel:

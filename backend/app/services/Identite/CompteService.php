@@ -76,6 +76,11 @@ class CompteService
 
     public function modifier(User $compte, array $donnees): User
     {
+        $motDePasseModifie = array_key_exists('motDePasse', $donnees);
+        if ($motDePasseModifie) {
+            $donnees['password'] = $donnees['motDePasse'];
+            unset($donnees['motDePasse']);
+        }
         if (array_key_exists('mfaActive', $donnees)) {
             $donnees['mfa_active'] = $donnees['mfaActive'];
             unset($donnees['mfaActive']);
@@ -83,8 +88,26 @@ class CompteService
         if (array_key_exists('statut', $donnees)) {
             $donnees['date_desactivation'] = $donnees['statut'] === 'actif' ? null : now();
         }
-        $compte->fill($donnees);
-        $compte->save();
+        DB::transaction(function () use ($compte, $donnees, $motDePasseModifie) {
+            $nouvelleVersionAuth = null;
+            if ($motDePasseModifie) {
+                $nouvelleVersionAuth = (int) $compte->auth_version + 1;
+                $compte->failed_login_attempts = 0;
+                $compte->login_locked_until = null;
+                $compte->tokensMetier()->delete();
+                DB::table('personal_access_tokens')
+                    ->where('tokenable_type', User::class)
+                    ->where('tokenable_id', $compte->id)
+                    ->delete();
+            }
+
+            $compte->fill($donnees);
+            if ($nouvelleVersionAuth !== null) {
+                $compte->auth_version = $nouvelleVersionAuth;
+            }
+            $compte->save();
+        });
+
         return $compte->fresh();
     }
 

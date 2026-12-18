@@ -13,6 +13,7 @@ class UpdateCompteRequest extends FormRequest
     {
         return [
             'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->route('compteId'))],
+            'motDePasse' => ['sometimes', 'required', 'string', 'min:8', 'max:255'],
             'statut' => ['sometimes', 'required', Rule::in(['actif', 'suspendu', 'desactive'])],
             'mfaActive' => ['sometimes', 'boolean'],
         ];

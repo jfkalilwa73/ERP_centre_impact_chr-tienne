@@ -89,9 +89,11 @@ export function shouldSyncPilotage() {
 export type PilotageSyncStatus = {
   state: 'idle' | 'loading' | 'saving' | 'synced' | 'error'
   message?: string
+  userId?: string | null
 }
 
-let pilotageSyncStatus: PilotageSyncStatus = { state: 'idle' }
+let activeUserId: string | null = null
+let pilotageSyncStatus: PilotageSyncStatus = { state: 'idle', userId: null }
 const abonnementsPilotage: Array<() => void> = []
 
 export function getPilotageSyncStatus() {
@@ -107,8 +109,13 @@ export function subscribePilotageSyncStatus(abonne: () => void) {
 }
 
 function publierEtatPilotage(status: PilotageSyncStatus) {
-  if (pilotageSyncStatus.state === status.state && pilotageSyncStatus.message === status.message) return
-  pilotageSyncStatus = status
+  const next = { ...status, userId: activeUserId }
+  if (
+    pilotageSyncStatus.state === next.state &&
+    pilotageSyncStatus.message === next.message &&
+    pilotageSyncStatus.userId === next.userId
+  ) return
+  pilotageSyncStatus = next
   abonnementsPilotage.forEach((abonne) => abonne())
 }
 
@@ -285,13 +292,14 @@ export function enregistrerPilotageMaintenant(): Promise<boolean> {
   return flush(activeId)
 }
 
-export function startPilotageSync() {
+export function startPilotageSync(userId: string) {
   if (!shouldSyncPilotage()) {
     publierEtatPilotage({ state: 'idle' })
     return () => {}
   }
 
   const id = ++activeId
+  activeUserId = userId
   canWrite = false
   publierEtatPilotage({ state: 'loading' })
   viderPilotageLocal()
@@ -325,7 +333,13 @@ export function startPilotageSync() {
   void pull(id)
 
   return () => {
-    if (activeId === id) activeId = 0
+    if (activeId === id) {
+      activeId = 0
+      activeUserId = null
+      canWrite = false
+      viderPilotageLocal()
+      publierEtatPilotage({ state: 'idle', userId: null })
+    }
     if (timer) clearTimeout(timer)
     stops.forEach((stop) => stop())
     window.removeEventListener('focus', onFocus)
