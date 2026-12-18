@@ -43,14 +43,7 @@ import {
   listAllActivitesFamille,
   subscribeActivitesFamille,
 } from '@/features/familles/activites'
-import {
-  contributionsMensuelles,
-  estDime,
-  estOffrande,
-  progressionCultes,
-  sommeMois,
-  sommeMotifs,
-} from './indicateurs'
+import { contributionsMensuelles } from './indicateurs'
 import type { AccueilIndicateurs } from './api'
 import {
   chargerProgrammationsFamilles,
@@ -83,27 +76,11 @@ const LIBELLES_MARQUES = [
   { id: 'planification', label: 'Planification' },
 ] as const
 
-export function useProgressionCultes(departements: { id: string; nom: string }[]) {
-  useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
-  return progressionCultes(departements, listAllActivites())
-}
-
-export function useContributionsAccueil() {
-  useSyncExternalStore(subscribeBudget, getBudgetVersion, getBudgetVersion)
-  const rentrees = listToutesRentrees()
-  return {
-    offrandes: sommeMotifs(rentrees, estOffrande),
-    dimes: sommeMotifs(rentrees, estDime),
-    total: rentrees.reduce((sum, item) => sum + item.montant, 0),
-    offrandesMois: sommeMois(rentrees, estOffrande),
-    dimesMois: sommeMois(rentrees, estDime),
-  }
-}
-
 export function AccueilTableaux({
   departements,
   familles,
   indicateurs,
+  showFinance,
 }: {
   departements: { id: string; nom: string }[]
   familles: {
@@ -114,6 +91,7 @@ export function AccueilTableaux({
     personnes?: number
   }[]
   indicateurs?: AccueilIndicateurs
+  showFinance: boolean
 }) {
   useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
   useSyncExternalStore(subscribeActivitesFamille, getActivitesFamilleVersion, getActivitesFamilleVersion)
@@ -206,7 +184,7 @@ export function AccueilTableaux({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panneau decalage={0} titre="Contributions mensuelles" sousTitre="Offrandes et cotisations enregistrées.">
+        {showFinance && <Panneau decalage={0} titre="Contributions mensuelles" sousTitre="Offrandes et cotisations enregistrées.">
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={contributions} barCategoryGap="30%">
@@ -233,9 +211,9 @@ export function AccueilTableaux({
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </Panneau>
+        </Panneau>}
 
-        <Panneau decalage={90} titre="Croissance de l'église" sousTitre="Effectif cumulé sur les douze derniers mois.">
+        <Panneau className={showFinance ? undefined : 'lg:col-span-2'} decalage={90} titre="Croissance de l'église" sousTitre="Effectif cumulé sur les douze derniers mois.">
           {indicateurs ? (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">

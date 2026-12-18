@@ -71,37 +71,41 @@ class AccueilIndicateursController extends Controller
                 SELECT id_personne, fonction, date_debut
                 FROM appartenir_famille WHERE actif = TRUE
             )
-            SELECT COUNT(DISTINCT id_personne) FILTER (
+            SELECT COUNT(DISTINCT affectations.id_personne) FILTER (
                        WHERE fonction ILIKE '%superviseur%' OR fonction ILIKE '%adjoint%'
                           OR fonction ILIKE '%chef%' OR fonction ILIKE '%responsable%'
                    ) AS responsables,
-                   COUNT(DISTINCT id_personne) FILTER (
+                   COUNT(DISTINCT affectations.id_personne) FILTER (
                        WHERE (fonction ILIKE '%superviseur%' OR fonction ILIKE '%adjoint%'
                            OR fonction ILIKE '%chef%' OR fonction ILIKE '%responsable%')
                          AND date_debut >= ? AND date_debut < ?
                    ) AS nouveaux_responsables_mois
             FROM affectations
+            JOIN personne ON personne.id_personne = affectations.id_personne
+            WHERE personne.statut = 'actif'
         SQL, [$mois->toIso8601String(), $suivant->toIso8601String()]);
 
         $departements = DB::select(<<<'SQL'
             SELECT unite.id_departement AS id,
-                   COUNT(DISTINCT affectation.id_personne) FILTER (WHERE affectation.actif = TRUE) AS effectif,
-                   COUNT(DISTINCT affectation.id_personne) FILTER (
+                   COUNT(DISTINCT personne.id_personne) FILTER (WHERE affectation.actif = TRUE) AS effectif,
+                   COUNT(DISTINCT personne.id_personne) FILTER (
                        WHERE affectation.actif = TRUE AND affectation.date_debut >= ? AND affectation.date_debut < ?
                    ) AS entrees_mois
             FROM departement AS unite
             LEFT JOIN affecter_departement AS affectation ON affectation.id_departement = unite.id_departement
+            LEFT JOIN personne ON personne.id_personne = affectation.id_personne AND personne.statut = 'actif'
             GROUP BY unite.id_departement
         SQL, [$mois->toIso8601String(), $suivant->toIso8601String()]);
 
         $familles = DB::select(<<<'SQL'
             SELECT unite.id_famille AS id,
-                   COUNT(DISTINCT affectation.id_personne) FILTER (WHERE affectation.actif = TRUE) AS effectif,
-                   COUNT(DISTINCT affectation.id_personne) FILTER (
+                   COUNT(DISTINCT personne.id_personne) FILTER (WHERE affectation.actif = TRUE) AS effectif,
+                   COUNT(DISTINCT personne.id_personne) FILTER (
                        WHERE affectation.actif = TRUE AND affectation.date_debut >= ? AND affectation.date_debut < ?
                    ) AS entrees_mois
             FROM famille_impact AS unite
             LEFT JOIN appartenir_famille AS affectation ON affectation.id_famille = unite.id_famille
+            LEFT JOIN personne ON personne.id_personne = affectation.id_personne AND personne.statut = 'actif'
             GROUP BY unite.id_famille
         SQL, [$mois->toIso8601String(), $suivant->toIso8601String()]);
 

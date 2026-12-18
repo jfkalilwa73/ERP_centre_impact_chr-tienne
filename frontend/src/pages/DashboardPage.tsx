@@ -9,9 +9,15 @@ import { useAccessScope } from '@/features/auth/accessScope'
 import { isPastoralRole } from '@/features/auth/orgRoles'
 import { indicationMois } from '@/features/accueil/indicateurs'
 import { getAccueilIndicateurs } from '@/features/accueil/api'
-import { AccueilTableaux, useContributionsAccueil } from '@/features/accueil/AccueilTableaux'
+import { AccueilTableaux } from '@/features/accueil/AccueilTableaux'
 import { DepartementBanner } from '@/features/departements/banner'
-import { formatMontant } from '@/features/departements/budget'
+import {
+  formatMontant,
+  getBudgetVersion,
+  listToutesRentrees,
+  subscribeBudget,
+} from '@/features/departements/budget'
+import { estDime, estOffrande, sommeMois, sommeMotifs } from '@/features/accueil/indicateurs'
 import { useDepartements } from '@/features/departements/hooks'
 import { PilotageConsolide } from '@/features/departements/PilotageConsolide'
 import { getChecklistPreparationCulte, listFamillesDisciples } from '@/features/familles-disciples/api'
@@ -38,6 +44,9 @@ export function DashboardPage() {
   const hasDepartementsRead = useHasPermission(PERMISSIONS.DEPARTEMENTS_READ)
   const hasFamillesRead = useHasPermission(PERMISSIONS.FAMILLES_READ)
   const hasMembresRead = useHasPermission(PERMISSIONS.MEMBRES_READ)
+  const hasBudgetRead = useHasPermission(PERMISSIONS.BUDGET_READ)
+  const hasFinanceRead = useHasPermission(PERMISSIONS.FINANCE_READ)
+  const canReadFinances = hasBudgetRead || hasFinanceRead
   const canDepartements = voitAccueilComplet || hasDepartementsRead
   const canFamilles = voitAccueilComplet || hasFamillesRead
   const canMembres = voitAccueilComplet || hasMembresRead
@@ -47,8 +56,18 @@ export function DashboardPage() {
     getPilotageSyncStatus,
   )
   const synchronisationRequise = shouldSyncPilotage()
-  const pilotageDisponible = !synchronisationRequise || pilotageSync.state === 'synced'
-  const contributions = useContributionsAccueil()
+  const synchroDuCompteCourant = pilotageSync.userId === (user?.compte.idCompte ?? null)
+  const pilotageDisponible = !synchronisationRequise || (
+    synchroDuCompteCourant && pilotageSync.state === 'synced'
+  )
+  useSyncExternalStore(subscribeBudget, getBudgetVersion, getBudgetVersion)
+  const rentrees = listToutesRentrees()
+  const contributions = {
+    offrandes: sommeMotifs(rentrees, estOffrande),
+    dimes: sommeMotifs(rentrees, estDime),
+    total: rentrees.reduce((sum, item) => sum + item.montant, 0),
+    offrandesMois: sommeMois(rentrees, estOffrande),
+  }
   const departementsQuery = useDepartements(
     { page: 1, limit: 100 },
     voitAccueilComplet && (canDepartements || canFamilles),
@@ -61,7 +80,7 @@ export function DashboardPage() {
     staleTime: 30_000,
   })
   const indicateursAccueilQuery = useQuery({
-    queryKey: ['accueil', 'indicateurs'],
+    queryKey: ['accueil', 'indicateurs', user?.compte.idCompte],
     queryFn: getAccueilIndicateurs,
     enabled: voitAccueilComplet && canMembres,
     staleTime: 60_000,
@@ -166,11 +185,13 @@ export function DashboardPage() {
   const donneesPersonnesEnChargement = canMembres && indicateursAccueilQuery.isLoading
   const pilotageEnChargement = voitAccueilComplet && (
     departementsQuery.isLoading || famillesQuery.isLoading || donneesPersonnesEnChargement ||
-    (synchronisationRequise && ['idle', 'loading', 'saving'].includes(pilotageSync.state))
+    (synchronisationRequise && (
+      !synchroDuCompteCourant || ['idle', 'loading', 'saving'].includes(pilotageSync.state)
+    ))
   )
   const donneesMembresDisponibles = canMembres && indicateursAccueilQuery.isSuccess
   const erreursAccueil: string[] = []
-  if (pilotageSync.state === 'error') erreursAccueil.push(pilotageSync.message ?? 'La synchronisation du tableau de bord a échoué.')
+  if (synchroDuCompteCourant && pilotageSync.state === 'error') erreursAccueil.push(pilotageSync.message ?? 'La synchronisation du tableau de bord a échoué.')
   if (canMembres && indicateursAccueilQuery.isError) erreursAccueil.push('Impossible de charger les indicateurs de l’accueil.')
   if (canDepartements && departementsQuery.isError) erreursAccueil.push('Impossible de charger les départements.')
   if (canFamilles && famillesQuery.isError) erreursAccueil.push('Impossible de charger les familles d’impact.')
@@ -262,26 +283,30 @@ export function DashboardPage() {
       )}
 
       {voitAccueilComplet && !pilotageEnChargement && pilotageDisponible && (
-        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          <ApparitionScroll decalage={0}>
-            <IndicateurCarte
-              label="Offrandes"
-              valeur={formatMontant(contributions.offrandes)}
-              indication={`+${formatMontant(contributions.offrandesMois)} ce mois`}
-              icon={HandCoins}
-              accent
-            />
-          </ApparitionScroll>
-          <ApparitionScroll decalage={80}>
-            <IndicateurCarte
-              label="Dîmes"
-              valeur={formatMontant(contributions.dimes)}
-              indication={`${
-                contributions.total === 0 ? 0 : Math.round((contributions.dimes / contributions.total) * 100)
-              }% des rentrées`}
-              icon={Coins}
-            />
-          </ApparitionScroll>
+        <div className={cn('grid grid-cols-2 gap-4', canReadFinances ? 'xl:grid-cols-4' : 'xl:grid-cols-2')}>
+          {canReadFinances && (
+            <>
+              <ApparitionScroll decalage={0}>
+                <IndicateurCarte
+                  label="Offrandes"
+                  valeur={formatMontant(contributions.offrandes)}
+                  indication={`+${formatMontant(contributions.offrandesMois)} ce mois`}
+                  icon={HandCoins}
+                  accent
+                />
+              </ApparitionScroll>
+              <ApparitionScroll decalage={80}>
+                <IndicateurCarte
+                  label="Dîmes"
+                  valeur={formatMontant(contributions.dimes)}
+                  indication={`${
+                    contributions.total === 0 ? 0 : Math.round((contributions.dimes / contributions.total) * 100)
+                  }% des rentrées`}
+                  icon={Coins}
+                />
+              </ApparitionScroll>
+            </>
+          )}
           {canMembres && (
             <ApparitionScroll decalage={160}>
               <IndicateurCarte
@@ -354,6 +379,7 @@ export function DashboardPage() {
             personnes: donneesMembresDisponibles ? indicateursFamilles.get(item.idFamille)?.effectif : undefined,
           }))}
           indicateurs={indicateursAccueil}
+          showFinance={canReadFinances}
         />
       )}
 
