@@ -34,7 +34,7 @@ import {
   retirerMembreFamille,
 } from './api'
 import { estChecklistVerrouillee } from './checklistDeadline'
-import { getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, getProgrammationsVersion, setDateChecklistCulte, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
+import { chargerProgrammationsFamilles, getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, getProgrammationsVersion, setDateChecklistCulte, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
 
 const SERVICES_CULTE: { id: TypeCulte; label: string }[] = [
   { id: 'dimanche', label: 'Dimanche' },
@@ -60,6 +60,10 @@ function dateLocale() {
   const date = new Date()
   const decalage = date.getTimezoneOffset() * 60_000
   return new Date(date.getTime() - decalage).toISOString().slice(0, 10)
+}
+
+function cleDateLocale(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 function dateLisible(value?: string | null) {
@@ -414,6 +418,17 @@ function CalendrierCultesFamille({ familleId, familleNom }: { familleId: string;
   })
   const [dateSurvolee, setDateSurvolee] = useState('')
   const [dateEpinglee, setDateEpinglee] = useState('')
+  const debutCalendrier = new Date(moisVisible.getFullYear(), moisVisible.getMonth(), 1, 12)
+  debutCalendrier.setDate(debutCalendrier.getDate() - ((debutCalendrier.getDay() + 6) % 7))
+  const finCalendrier = new Date(moisVisible.getFullYear(), moisVisible.getMonth() + 1, 0, 12)
+  finCalendrier.setDate(finCalendrier.getDate() + (6 - ((finCalendrier.getDay() + 6) % 7)))
+  const dateDebutProgrammations = cleDateLocale(debutCalendrier)
+  const dateFinProgrammations = cleDateLocale(finCalendrier)
+  const programmationsQuery = useQuery({
+    queryKey: ['familles-disciples', 'programmations', dateDebutProgrammations, dateFinProgrammations],
+    queryFn: () => chargerProgrammationsFamilles(dateDebutProgrammations, dateFinProgrammations),
+    staleTime: 30_000,
+  })
   const versionProgrammations = useSyncExternalStore(
     subscribeFamilleProgrammee,
     getProgrammationsVersion,
@@ -471,6 +486,7 @@ function CalendrierCultesFamille({ familleId, familleNom }: { familleId: string;
           </button>
         </div>
       </div>
+      {programmationsQuery.isError && <p role="status" className="mt-2 text-sm text-rose-700">Impossible de charger les programmations familiales de ce mois.</p>}
       <div className="mt-4 grid grid-cols-7 text-center text-xs text-slate-400">
         {jours.map((jour) => <div key={jour} className="py-2 font-medium tracking-wide uppercase">{jour}</div>)}
         {cases.map((jour, index) => {

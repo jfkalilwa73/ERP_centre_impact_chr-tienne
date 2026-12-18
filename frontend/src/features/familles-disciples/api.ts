@@ -82,9 +82,31 @@ export type ChecklistPreparationCulte = {
   modeSimulation?: boolean
 }
 
+export type ProgrammationFamilleDisciple = {
+  semaineDebut: string
+  familleId: string
+  familleNom: string
+}
+
 export async function listFamillesDisciples(): Promise<FamillesDisciplesPage> {
   const { data } = await api.get<FamillesDisciplesPage>('/familles-disciples')
   return data
+}
+
+export async function listProgrammationsFamillesDisciples(dateDebut: string, dateFin: string) {
+  const { data } = await api.get<{ data: ProgrammationFamilleDisciple[] }>(
+    '/familles-disciples/programmations',
+    { params: { dateDebut, dateFin } },
+  )
+  return data.data
+}
+
+export async function enregistrerProgrammationFamilleDisciple(semaineDebut: string, familleId: string | null) {
+  const { data } = await api.put<{ data: ProgrammationFamilleDisciple | null }>(
+    `/familles-disciples/programmations/${semaineDebut}`,
+    { familleId },
+  )
+  return data.data
 }
 
 export async function getFamilleDisciple(id: string): Promise<FamilleDisciple> {

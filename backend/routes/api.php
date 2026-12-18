@@ -22,6 +22,8 @@ use App\Http\Controllers\Api\V1\Identite\MembreController;
 use App\Http\Controllers\Api\V1\Famille\RegroupementController;
 use App\Http\Controllers\Api\V1\Famille\PresenceFamilleController;
 use App\Http\Controllers\Api\V1\Pilotage\PilotageController;
+use App\Http\Controllers\Api\V1\Pilotage\AccueilIndicateursController;
+use App\Http\Controllers\Api\V1\Famille\ProgrammationFamilleDiscipleController;
 
 Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [SessionController::class, 'login'])
@@ -106,6 +108,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/pilotage', [PilotageController::class, 'show']);
         Route::put('/pilotage', [PilotageController::class, 'update']);
+        Route::get('/accueil/indicateurs', [AccueilIndicateursController::class, 'show']);
 
         Route::get('/membres', [MembreController::class, 'index'])->middleware('permission:membres.read');
         Route::get('/membres/{membreId}', [MembreController::class, 'show'])->middleware('permission:membres.read');
@@ -130,6 +133,8 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/familles-disciples', [FamilleDiscipleController::class, 'index'])->middleware('permission:familles.read');
         Route::post('/familles-disciples', [FamilleDiscipleController::class, 'store'])->middleware('permission:familles.create');
+        Route::get('/familles-disciples/programmations', [ProgrammationFamilleDiscipleController::class, 'index']);
+        Route::put('/familles-disciples/programmations/{semaineDebut}', [ProgrammationFamilleDiscipleController::class, 'update']);
         Route::get('/familles-disciples/{familleDiscipleId}', [FamilleDiscipleController::class, 'show'])->middleware('permission:familles.read');
         Route::post('/familles-disciples/{familleDiscipleId}/membres', [FamilleDiscipleController::class, 'storeMembre'])->middleware('permission:familles.update');
         Route::patch('/familles-disciples/{familleDiscipleId}/membres/{compositionId}', [FamilleDiscipleController::class, 'updateMembre'])->middleware('permission:familles.update');
