@@ -38,11 +38,17 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
-            $response = response()->json([
+            $payload = [
                 'status' => $e->getStatusCode(),
                 'code' => $e->errorCode,
                 'message' => $e->getMessage(),
-            ], $e->getStatusCode());
+            ];
+
+            if ($e->retryAfter !== null) {
+                $payload['retryAfterSeconds'] = $e->retryAfter;
+            }
+
+            $response = response()->json($payload, $e->getStatusCode());
 
             if ($e->retryAfter !== null) {
                 $response->headers->set('Retry-After', (string) $e->retryAfter);

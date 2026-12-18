@@ -39,21 +39,20 @@ tags:
     description: Consultation des traces créées automatiquement
 
 security:
-  - BearerAuth: []
+  - CookieAuth: []
 
 components:
   # ==========================================================
   # SÉCURITÉ
   # ==========================================================
   securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: erp-eglise-session
       description: |
-        Access token JWT de la session courante, valable 1 heure.
-        Le refresh token, valable 7 jours, n'est jamais utilisé comme Bearer.
-        Le renouvellement et la révocation sont gérés dans Laravel sans route publique.
+        Cookie HttpOnly de session Sanctum. Le navigateur l'envoie automatiquement.
+        La session est conservée côté serveur ; aucun jeton d'accès n'est exposé au frontend.
 
   # ==========================================================
   # PARAMÈTRES RÉUTILISABLES
@@ -161,6 +160,7 @@ components:
           type: array
           items: { type: object }
         requestId: { type: string, example: req_01JABCXYZ }
+        retryAfterSeconds: { type: integer, minimum: 1, example: 60 }
 
     Pagination:
       type: object
@@ -174,46 +174,39 @@ components:
     # AUTHENTIFICATION
     # CIBLE : formulaire React de connexion
     # BACKEND : Laravel (validation Request, Hash, middleware auth/RBAC)
-    # BDD : compte + personne + token
+    # BDD : compte + personne + session serveur
     # --------------------------------------------------------
     LoginRequest:
       type: object
       additionalProperties: false
-      required: [email, motDePasse]
+      required: [email, password]
       properties:
         email: { type: string, format: email, example: admin@eglise.org }
-        motDePasse: { type: string, format: password, minLength: 8, example: SecurePass123! }
+        password: { type: string, format: password, minLength: 1, example: SecurePass123! }
 
     LoginResponse:
       type: object
-      required:
-        - accessToken
-        - refreshToken
-        - tokenType
-        - accessTokenExpiresIn
-        - refreshTokenExpiresIn
-        - utilisateur
+      required: [data]
       properties:
-        accessToken:
-          type: string
-          description: JWT de type `access`, valable 1 heure.
-        refreshToken:
-          type: string
-          description: Jeton de type `refresh`, valable 7 jours et traité par Laravel.
-        tokenType: { type: string, default: Bearer }
-        accessTokenExpiresIn:
-          type: integer
-          enum: [3600]
-          example: 3600
-          description: Durée de vie de l'access token en secondes.
-        refreshTokenExpiresIn:
-          type: integer
-          enum: [604800]
-          example: 604800
-          description: Durée de vie du refresh token en secondes.
-        utilisateur: { $ref: '#/components/schemas/CurrentUser' }
-      # BDD : Laravel stocke uniquement le hash de chaque token dans `token`.
-      # RÈGLE : aucun endpoint /auth/refresh ni /tokens n'est exposé.
+        data: { $ref: '#/components/schemas/SessionPayload' }
+
+    SessionPayload:
+      type: object
+      required: [id, name, email, statut, permissions, compte, personne, roles]
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Administrateur fonctionnel }
+        email: { type: string, format: email, example: admin@eglise.org }
+        statut: { $ref: '#/components/schemas/CompteStatut' }
+        permissions:
+          type: array
+          uniqueItems: true
+          items: { type: string, example: membres.read }
+        compte: { $ref: '#/components/schemas/Compte' }
+        personne: { $ref: '#/components/schemas/Personne' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
 
     CurrentUser:
       type: object
@@ -707,8 +700,7 @@ paths:
       security: []
       # CIBLE : formulaire de connexion React
       # BACKEND : Laravel FormRequest + Hash::check + service d'authentification
-      # BDD : SELECT compte + personne, puis INSERT de deux hashes dans token
-      # TOKENS : access=1h, refresh=7j
+      # BDD : vérifie le compte et ouvre une session serveur protégée par cookie HttpOnly
       requestBody:
         required: true
         content:
@@ -721,16 +713,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LoginResponse' }
         '401': { $ref: '#/components/responses/UnauthorizedError' }
-        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '403':
+          description: Compte suspendu ou désactivé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429':
+          description: Compte temporairement bloqué ; retryAfterSeconds indique le délai restant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /auth/logout:
     post:
       tags: [Authentification]
       operationId: logout
       summary: Fermer la session courante
-      # BACKEND : Laravel révoque les deux tokens de la session courante.
-      # RÈGLE : aucun endpoint public de gestion des tokens.
+      # BACKEND : Laravel invalide la session serveur et son cookie HttpOnly.
       responses:
         '204': { description: Session fermée }
         '401': { $ref: '#/components/responses/UnauthorizedError' }
@@ -745,7 +745,11 @@ paths:
           description: Contexte courant
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CurrentUser' }
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/SessionPayload' }
         '401': { $ref: '#/components/responses/UnauthorizedError' }
 
   # ----------------------------------------------------------

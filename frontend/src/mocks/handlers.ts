@@ -1,5 +1,4 @@
 import { http, HttpResponse, delay } from 'msw'
-import type { LoginRequest, LoginResponse } from '@/types'
 import { refreshAccountAccess } from './access'
 import { mockAccounts, suspendedAccountEmail } from './fixtures'
 import { mockDb } from './db'
@@ -28,7 +27,11 @@ const authHandlers = [
   http.post(apiUrl('auth/login'), async ({ request }) => {
     await delay(500)
 
-    const payload = (await request.json()) as Partial<LoginRequest> & { password?: string }
+    const payload = (await request.json()) as {
+      email?: string
+      password?: string
+      motDePasse?: string
+    }
     const motDePasse = payload.motDePasse || payload.password
 
     if (!payload.email || !motDePasse) {
@@ -66,7 +69,7 @@ const authHandlers = [
         (candidate) => candidate.idPersonne === account.utilisateur.compte.idPersonne,
       ) ?? account.utilisateur.personne
 
-    const body: LoginResponse = {
+    const body = {
       accessToken: issueAccessToken(account.utilisateur.compte.idCompte),
       refreshToken: fakeJwt(account.utilisateur.compte.idCompte, 'refresh', REFRESH_TOKEN_TTL),
       tokenType: 'Bearer',

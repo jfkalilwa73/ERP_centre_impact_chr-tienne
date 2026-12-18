@@ -591,6 +591,8 @@ export interface components {
             details?: Record<string, never>[];
             /** @example req_01JABCXYZ */
             requestId?: string;
+            /** @example 60 */
+            retryAfterSeconds?: number;
         };
         Pagination: {
             /** @example 1 */
@@ -610,28 +612,26 @@ export interface components {
              * Format: password
              * @example SecurePass123!
              */
-            motDePasse: string;
+            password: string;
         };
         LoginResponse: {
-            /** @description JWT de type `access`, valable 1 heure. */
-            accessToken: string;
-            /** @description Jeton de type `refresh`, valable 7 jours et traité par Laravel. */
-            refreshToken: string;
-            /** @default Bearer */
-            tokenType: string;
+            data: components["schemas"]["SessionPayload"];
+        };
+        SessionPayload: {
+            /** @example 1 */
+            id: number;
+            /** @example Administrateur fonctionnel */
+            name: string;
             /**
-             * @description Durée de vie de l'access token en secondes.
-             * @example 3600
-             * @enum {integer}
+             * Format: email
+             * @example admin@eglise.org
              */
-            accessTokenExpiresIn: 3600;
-            /**
-             * @description Durée de vie du refresh token en secondes.
-             * @example 604800
-             * @enum {integer}
-             */
-            refreshTokenExpiresIn: 604800;
-            utilisateur: components["schemas"]["CurrentUser"];
+            email: string;
+            statut: components["schemas"]["CompteStatut"];
+            permissions: string[];
+            compte: components["schemas"]["Compte"];
+            personne: components["schemas"]["Personne"];
+            roles: components["schemas"]["Role"][];
         };
         CurrentUser: {
             compte: components["schemas"]["Compte"];
@@ -1110,8 +1110,25 @@ export interface operations {
                 };
             };
             401: components["responses"]["UnauthorizedError"];
-            403: components["responses"]["ForbiddenError"];
+            /** @description Compte suspendu ou désactivé */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             422: components["responses"]["ValidationError"];
+            /** @description Compte temporairement bloqué ; retryAfterSeconds indique le délai restant */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     logout: {
@@ -1148,7 +1165,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CurrentUser"];
+                    "application/json": {
+                        data: components["schemas"]["SessionPayload"];
+                    };
                 };
             };
             401: components["responses"]["UnauthorizedError"];

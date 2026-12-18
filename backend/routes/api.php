@@ -23,7 +23,7 @@ use App\Http\Controllers\Api\V1\Sprint1\RegroupementController;
 
 Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [SessionController::class, 'login'])
-        ->middleware('throttle:5,1');
+        ->middleware('throttle:10,1');
 
     Route::get('/personnes/{personneId}/photo', [PersonnePhotoController::class, 'show'])
         ->middleware('signed')
