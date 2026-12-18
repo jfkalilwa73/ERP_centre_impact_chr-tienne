@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import { GerbeMotif } from '@/components/brand/GerbeMotif'
 import { Alert } from '@/components/ui/Alert'
@@ -41,7 +41,6 @@ export function LoginPage() {
   const [retryCountdown, setRetryCountdown] = useState(0)
   const [accountNotice] = useState(readLoginNotice)
   const navigate = useNavigate()
-  const location = useLocation()
   const loginMutation = useLogin()
 
   useEffect(() => {
@@ -73,13 +72,13 @@ export function LoginPage() {
     defaultValues: { email: '', motDePasse: '' },
   })
 
-  const redirectTo = (location.state as { from?: string } | null)?.from ?? '/'
-
   const onSubmit = handleSubmit((values) => {
     if (retryCountdown > 0 || loginMutation.isPending) return
 
     loginMutation.mutate(values, {
-      onSuccess: () => navigate(redirectTo, { replace: true }),
+      // La route précédente peut appartenir à un autre compte (ex. /comptes).
+      // L’accueil choisit ensuite la première section autorisée pour ce compte.
+      onSuccess: () => navigate('/', { replace: true }),
     })
   })
 
