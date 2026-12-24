@@ -24,9 +24,12 @@ import { initials, personneDisplayName } from './duplicates'
 import { activeFamilleId, familleLabel } from './familles'
 import { criteresFiche, emptyFicheComplement, memberCode, type FicheComplement, type FicheEvenement } from './fiche'
 import {
+  useAddNotePastorale,
   useAssignDepartement,
   useAssignFamille,
+  useDeleteNotePastorale,
   useDeletePersonne,
+  useNotesPastorales,
   usePersonne,
   usePersonneAffectations,
   usePersonneFamilles,
@@ -300,6 +303,7 @@ export function PersonneDetailPage() {
   const canReadDepartementsBase = useHasPermission(PERMISSIONS.DEPARTEMENTS_READ)
   const canReadDepartements = canReadDepartementsBase || canManageRoles
   const canReadFamilles = useHasPermission(PERMISSIONS.FAMILLES_READ)
+  const canReadDisciples = useHasPermission(PERMISSIONS.DISCIPLES_READ)
   const canReadComptes = useHasPermission(PERMISSIONS.COMPTES_READ)
 
   const personneQuery = usePersonne(personneId)
@@ -606,7 +610,7 @@ export function PersonneDetailPage() {
         {tab === 'general' && (
           <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]">
             <div className="flex flex-col gap-4">
-              <FamilleDisciplePersonneCard personneId={personne.idPersonne} />
+              {canReadDisciples && <FamilleDisciplePersonneCard personneId={personne.idPersonne} personne={personne} />}
               <MembrePanel personneId={personne.idPersonne} canUpdate={canUpdate} />
               <Card title="Coordonnées">
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -705,15 +709,7 @@ export function PersonneDetailPage() {
                 )}
               </Card>
 
-              <Card
-                title="Notes Pastorales"
-                icon={<AlertTriangle className="size-4 text-amber-500" aria-hidden="true" />}
-              >
-                <p className="text-sm text-slate-600">
-                  L’API ne fournit pas encore de stockage sécurisé pour les notes pastorales. Elles ne sont donc pas
-                  saisissables ici afin d’éviter de perdre ou d’exposer des informations sensibles.
-                </p>
-              </Card>
+              <NotesPastoralesCard personneId={personne.idPersonne} />
             </div>
           </div>
         )}
@@ -1042,5 +1038,109 @@ export function PersonneDetailPage() {
       </Dialog>
 
     </div>
+  )
+}
+
+function NotesPastoralesCard({ personneId }: { personneId: string }) {
+  const canNotes = useHasPermission(PERMISSIONS.PASTORALE_NOTES)
+  const [contenu, setContenu] = useState('')
+  const notesQuery = useNotesPastorales(personneId, canNotes)
+  const addMutation = useAddNotePastorale(personneId)
+  const deleteMutation = useDeleteNotePastorale(personneId)
+  const notes = notesQuery.data ?? []
+
+  const onSubmit = async () => {
+    const texte = contenu.trim()
+    if (!texte) return
+    try {
+      await addMutation.mutateAsync(texte)
+      setContenu('')
+    } catch {
+      // L'erreur est affichée via addMutation.error.
+    }
+  }
+
+  return (
+    <Card
+      title="Notes Pastorales"
+      icon={<AlertTriangle className="size-4 text-amber-500" aria-hidden="true" />}
+    >
+      {!canNotes ? (
+        <p className="text-sm text-slate-600">
+          Notes pastorales confidentielles — accès réservé aux pasteurs et au conseil pastoral.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {notesQuery.isLoading && (
+            <p className="text-sm text-slate-500">Chargement des notes…</p>
+          )}
+          {notesQuery.isError && (
+            <Alert variant="error" title="Impossible de charger les notes">
+              {notesQuery.error.message}
+            </Alert>
+          )}
+          {notesQuery.isSuccess && notes.length === 0 && (
+            <p className="text-sm text-slate-500">Aucune note pastorale pour le moment.</p>
+          )}
+          {notes.length > 0 && (
+            <ul className="flex flex-col gap-3">
+              {notes.map((note) => (
+                <li
+                  key={note.id}
+                  className="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs text-slate-500">
+                      {note.dateCreation ? formatDate(note.dateCreation) : ''}
+                      {note.auteurNom ? ` · ${note.auteurNom}` : ''}
+                    </p>
+                    <button
+                      type="button"
+                      aria-label="Supprimer cette note"
+                      className="shrink-0 text-slate-400 hover:text-red-600"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => deleteMutation.mutate(note.id)}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-sm whitespace-pre-wrap text-slate-800">{note.contenu}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {deleteMutation.isError && (
+            <Alert variant="error" title="Suppression impossible">
+              {deleteMutation.error.message}
+            </Alert>
+          )}
+          <div className="flex flex-col gap-2">
+            <textarea
+              value={contenu}
+              onChange={(event) => setContenu(event.target.value)}
+              rows={3}
+              maxLength={5000}
+              placeholder="Ajouter une note pastorale…"
+              aria-label="Contenu de la note pastorale"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+            />
+            {addMutation.isError && (
+              <p role="alert" className="text-xs text-red-600">
+                {addMutation.error.message}
+              </p>
+            )}
+            <Button
+              size="sm"
+              className="self-end"
+              isLoading={addMutation.isPending}
+              disabled={!contenu.trim()}
+              onClick={() => void onSubmit()}
+            >
+              Ajouter la note
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
   )
 }

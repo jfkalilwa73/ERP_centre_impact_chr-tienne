@@ -45,11 +45,11 @@ import { useSyncAlertes } from './useUnreadDemandes'
 import {
   deleteDemande,
   getDemandesVersion,
-  listDemandes,
   markDemandesLues,
   refuserDemandeSuperviseur,
   subscribeDemandes,
   traiterDemandeSuperviseur,
+  visibleDemandesPour,
   type DemandeSuperviseur,
 } from './store'
 
@@ -93,9 +93,8 @@ export function NotificationsPage() {
   const [departementFiltre, setDepartementFiltre] = useState('')
 
   const inboxFilter = { q: recherche, kind: typeFiltre, departement: departementFiltre }
-  const demandesBrutes = listDemandes().filter((demande) =>
-    canTreat ? true : demande.idDemandeur === user?.personne.idPersonne,
-  )
+  const idPersonne = user?.personne.idPersonne
+  const demandesBrutes = visibleDemandesPour(idPersonne, canTreat)
   const circulationsBrutes = user
     ? visibleCirculations({
         idPersonne: user.personne.idPersonne,
@@ -224,9 +223,10 @@ export function NotificationsPage() {
   }
 
   const onClearAll = () => {
-    let removed = deleteCirculations(circulationsBrutes.map((item) => item.id))
+    if (!idPersonne) return
+    let removed = deleteCirculations(circulationsBrutes.map((item) => item.id), idPersonne)
     demandes.forEach((demande) => {
-      if (demande.statut !== 'en_attente' && deleteDemande(demande.id)) removed = true
+      if (demande.statut !== 'en_attente' && deleteDemande(demande.id, idPersonne)) removed = true
     })
     if (removed) showSuccessFeedback('Les notifications ont bien été supprimées.')
   }
@@ -309,7 +309,7 @@ export function NotificationsPage() {
                       className="text-slate-500 hover:bg-red-50 hover:text-red-700"
                       aria-label={`Supprimer ${item.titre}`}
                       onClick={() => {
-                        if (deleteCirculation(item.id)) {
+                        if (idPersonne && deleteCirculation(item.id, idPersonne)) {
                           showSuccessFeedback('La notification a bien été supprimée.')
                         }
                       }}
@@ -438,7 +438,7 @@ export function NotificationsPage() {
                         className="text-slate-500 hover:bg-red-50 hover:text-red-700"
                         aria-label={`Supprimer la demande ${demande.nomCible}`}
                         onClick={() => {
-                          if (deleteDemande(demande.id)) {
+                          if (idPersonne && deleteDemande(demande.id, idPersonne)) {
                             showSuccessFeedback('La demande a bien été supprimée.')
                           }
                         }}

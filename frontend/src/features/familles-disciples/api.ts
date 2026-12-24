@@ -82,6 +82,20 @@ export type ChecklistPreparationCulte = {
   modeSimulation?: boolean
 }
 
+export type AffectationFamilleDisciple = {
+  idPersonne: string
+  idFamilleDisciple: string
+  fonction?: string | null
+  dateDebut?: string | null
+  dateFin?: string | null
+  actif: boolean
+}
+
+export type AffectationFamilleDiscipleCreate = {
+  idFamilleDisciple: string
+  fonction?: string
+}
+
 export type ProgrammationFamilleDisciple = {
   semaineDebut: string
   familleId: string
@@ -119,6 +133,21 @@ export async function creerFamilleDisciple(input: { nom: string; periodeDebut: s
   return data
 }
 
+export type CandidatFamilleDisciple = {
+  idPersonne: string
+  prenom: string
+  nom: string
+  postnom?: string | null
+  telephone?: string | null
+}
+
+export async function listCandidatsFamilleDisciple(familleId: string) {
+  const { data } = await api.get<{ data: CandidatFamilleDisciple[] }>(
+    `/familles-disciples/${familleId}/candidats`,
+  )
+  return data.data
+}
+
 export async function admettreNouveauVenu(
   familleId: string,
   payload: { idPersonne: string; dateAccueil: string; nouveauVenu?: boolean; prenom?: string; nom?: string },
@@ -147,9 +176,45 @@ export async function modifierStatutMembreFamille(
   return data
 }
 
+export async function listPersonneFamillesDisciples(
+  personneId: string,
+  actif?: boolean,
+): Promise<AffectationFamilleDisciple[]> {
+  const { data } = await api.get<AffectationFamilleDisciple[]>(
+    `/personnes/${personneId}/familles-disciples`,
+    { params: actif === undefined ? undefined : { actif } },
+  )
+  return data
+}
+
+export async function assignPersonneFamilleDisciple(
+  personneId: string,
+  payload: AffectationFamilleDiscipleCreate,
+): Promise<AffectationFamilleDisciple> {
+  const { data } = await api.post<AffectationFamilleDisciple>(
+    `/personnes/${personneId}/familles-disciples`,
+    { id_famille_disciple: payload.idFamilleDisciple, fonction: payload.fonction },
+  )
+  return data
+}
+
+export async function unassignPersonneFamilleDisciple(
+  personneId: string,
+  familleDiscipleId: string,
+): Promise<void> {
+  await api.delete(`/personnes/${personneId}/familles-disciples/${familleDiscipleId}`)
+}
+
 export async function getFamilleDiscipleDePersonne(personneId: string) {
   const { data } = await api.get<PersonneFamilleDisciple | null>(
     `/personnes/${personneId}/famille-disciple`,
+  )
+  return data
+}
+
+export async function listFamillesDiscipleResponsable(personneId: string) {
+  const { data } = await api.get<PersonneFamilleDisciple[]>(
+    `/personnes/${personneId}/famille-disciple-responsable`,
   )
   return data
 }
@@ -172,6 +237,38 @@ export async function enregistrerSuiviPresenceCulte(
   const { data } = await api.put<SuiviPresenceCulte>(
     `/familles-disciples/${familleId}/presences`,
     payload,
+  )
+  return data
+}
+
+export type RapportSuiviCulte = {
+  idReunion: string
+  typeCulte: TypeCulte
+  dateCulte?: string | null
+  titre?: string | null
+  total: number
+  comptes: Record<StatutPresenceDisciple, number>
+  enregistrePar?: string | null
+  enregistreLe?: string | null
+}
+
+export type RapportSuiviCulteDetail = Omit<RapportSuiviCulte, 'total' | 'comptes'> & {
+  membres: SuiviPresenceDisciple[]
+}
+
+export async function listRapportsSuiviCulte(familleId: string): Promise<RapportSuiviCulte[]> {
+  const { data } = await api.get<{ data: RapportSuiviCulte[] }>(
+    `/familles-disciples/${familleId}/rapports`,
+  )
+  return data.data
+}
+
+export async function getRapportSuiviCulte(
+  familleId: string,
+  reunionId: string,
+): Promise<RapportSuiviCulteDetail> {
+  const { data } = await api.get<RapportSuiviCulteDetail>(
+    `/familles-disciples/${familleId}/rapports/${reunionId}`,
   )
   return data
 }

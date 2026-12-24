@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Famille;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Famille\StoreAffectationFamilleDiscipleRequest;
+use App\Http\Resources\Famille\AffectationFamilleDiscipleResource;
+use App\Models\Personne;
+use App\Services\Famille\AffectationFamilleDiscipleService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+class AffectationFamilleDiscipleController extends Controller
+{
+    public function __construct(private AffectationFamilleDiscipleService $affectations) {}
+
+    public function index(Request $request, string $personneId): JsonResponse
+    {
+        return response()->json(AffectationFamilleDiscipleResource::collection(
+            $this->affectations->lister($personneId, $request->query('actif'))
+        )->resolve());
+    }
+
+    public function store(StoreAffectationFamilleDiscipleRequest $request, string $personneId): JsonResponse
+    {
+        $personne = Personne::query()->findOrFail($personneId);
+        $affectation = $this->affectations->affecter($personne, $request->validated());
+
+        return response()->json(
+            (new AffectationFamilleDiscipleResource($affectation))->resolve(),
+            Response::HTTP_CREATED
+        );
+    }
+
+    public function destroy(string $personneId, string $familleDiscipleId): Response
+    {
+        $this->affectations->cloturer($personneId, $familleDiscipleId);
+
+        return response()->noContent();
+    }
+}

@@ -9,6 +9,7 @@ import {
   resetDemandes,
   traiterDemandeSuperviseur,
   unreadDemandesCount,
+  visibleDemandesPour,
 } from './store'
 
 describe('demandes superviseur', () => {
@@ -83,7 +84,7 @@ describe('demandes superviseur', () => {
     expect(listDemandes()[0]?.statut).toBe('refusee')
   })
 
-  it('supprime une demande déjà traitée, pas une demande en attente', () => {
+  it('masque une demande déjà traitée pour un utilisateur sans l’effacer pour les autres', () => {
     resetDemandes()
     const demande = createDemandeSuperviseur({
       idPersonneCible: 'p1',
@@ -94,11 +95,15 @@ describe('demandes superviseur', () => {
       nomDemandeur: 'Pierre MWAMBA',
     })
 
-    deleteDemande(demande!.id)
+    deleteDemande(demande!.id, 'chef')
     expect(listDemandes()).toHaveLength(1)
 
     traiterDemandeSuperviseur(demande!.id, 'patrick.mwamba@eglise.org')
-    deleteDemande(demande!.id)
-    expect(listDemandes()).toHaveLength(0)
+    deleteDemande(demande!.id, 'chef')
+
+    expect(listDemandes()).toHaveLength(1)
+    expect(visibleDemandesPour('chef', false)).toHaveLength(0)
+    expect(visibleDemandesPour('admin', true)).toHaveLength(1)
+    expect(visibleDemandesPour('autre', false)).toHaveLength(0)
   })
 })

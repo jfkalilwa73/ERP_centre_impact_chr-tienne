@@ -24,10 +24,11 @@ import { DepartementAccessRoute } from './DepartementAccessRoute'
 import { FamilleAccessRoute } from './FamilleAccessRoute'
 import { FamilleListAccessRoute } from './FamilleListAccessRoute'
 import { PilotageDgeRoute } from './PilotageDgeRoute'
-import { SitesPage } from '@/features/sites/SitesPage'  
+import { SitesPage } from '@/features/sites/SitesPage'
 import { AppPageAccessRoute } from './AppPageAccessRoute'
 import { FamilleDiscipleDetailPage, FamillesDisciplesPage } from '@/features/familles-disciples/FamillesDisciplesPage'
-import { PastoralDashboardOnlyRoute } from './PastoralDashboardOnlyRoute'
+import { FamillesDisciplesListAccessRoute } from './FamillesDisciplesListAccessRoute'
+import { FamilleDiscipleDetailAccessRoute } from './FamilleDiscipleDetailAccessRoute'
 
 export function AppRoutes() {
   return (
@@ -75,9 +76,11 @@ export function AppRoutes() {
                 <Route path="familles/rapports" element={<FamillesPage />} />
               </Route>
             </Route>
-            <Route element={<PermissionRoute permission={PERMISSIONS.FAMILLES_READ} />}>
-              <Route path="familles-disciples" element={<FamillesDisciplesPage />} />
-              <Route element={<PastoralDashboardOnlyRoute />}>
+            <Route element={<PermissionRoute permission={PERMISSIONS.DISCIPLES_READ} />}>
+              <Route element={<FamillesDisciplesListAccessRoute />}>
+                <Route path="familles-disciples" element={<FamillesDisciplesPage />} />
+              </Route>
+              <Route element={<FamilleDiscipleDetailAccessRoute />}>
                 <Route path="familles-disciples/:familleDiscipleId" element={<FamilleDiscipleDetailPage />} />
               </Route>
             </Route>

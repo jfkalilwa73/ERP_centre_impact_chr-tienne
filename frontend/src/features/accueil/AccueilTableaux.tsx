@@ -58,6 +58,7 @@ const COULEURS_MEMBRES: Record<string, string> = {
   Femmes: '#047bca',
   Hommes: '#3c0173',
   Enfants: '#ecb708',
+  'Non renseigné': '#94a3b8',
 }
 
 const BLEUS_CONTRIBUTIONS = ['#d6e6f5', '#b7d2ee', '#8fb8e4', '#5b93cf', '#2f6eaf', '#1e3a5f']
@@ -125,6 +126,7 @@ export function AccueilTableaux({
         { nom: 'Hommes', total: indicateurs.repartition.hommes },
         { nom: 'Femmes', total: indicateurs.repartition.femmes },
         { nom: 'Enfants', total: indicateurs.repartition.enfants },
+        { nom: 'Non renseigné', total: indicateurs.repartition.nonRenseignes },
       ]
     : []
   const croissance = indicateurs?.croissance ?? []
@@ -213,7 +215,7 @@ export function AccueilTableaux({
           </div>
         </Panneau>}
 
-        <Panneau className={showFinance ? undefined : 'lg:col-span-2'} decalage={90} titre="Croissance de l'église" sousTitre="Effectif cumulé sur les douze derniers mois.">
+        <Panneau className={showFinance ? undefined : 'lg:col-span-2'} decalage={90} titre="Croissance des personnes" sousTitre="Nombre cumulé de fiches Personne enregistrées sur les douze derniers mois.">
           {indicateurs ? (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -222,7 +224,7 @@ export function AccueilTableaux({
                   <XAxis dataKey="mois" tick={{ fontSize: 12 }} tickFormatter={libelleMoisCourt} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                   <Tooltip />
-                  <Line type="monotone" dataKey="effectif" name="Membres" stroke="#3c0173" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="effectif" name="Personnes enregistrées" stroke="#3c0173" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -233,7 +235,7 @@ export function AccueilTableaux({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panneau decalage={0} titre="Répartition des membres" sousTitre="Hommes, femmes et enfants de moins de 18 ans.">
+        <Panneau decalage={0} titre="Répartition des membres actifs" sousTitre="Hommes, femmes, enfants de moins de 18 ans et fiches sans sexe renseigné.">
           {indicateurs ? <div className="flex flex-1 flex-col items-center justify-center gap-8">
             <div className="relative h-44 w-44 shrink-0">
               {totalMembres === 0 ? (

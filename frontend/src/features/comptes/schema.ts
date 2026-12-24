@@ -12,6 +12,7 @@ const emailSchema = z
 export type DepartmentScopedRoleIds = {
   chefDepartement?: string
   superviseur?: string
+  responsableDisciples?: string
 }
 
 /**
@@ -40,6 +41,7 @@ export function compteSchema(isEditing: boolean, scopedRoleIds: DepartmentScoped
         chefDepartement: z.array(z.string()),
         superviseur: z.array(z.string()),
       }),
+      famillesDisciples: z.array(z.string()),
     })
     .superRefine((values, ctx) => {
       if (
@@ -62,6 +64,18 @@ export function compteSchema(isEditing: boolean, scopedRoleIds: DepartmentScoped
           code: 'custom',
           path: ['roleDepartments', 'superviseur'],
           message: 'Choisissez au moins un département pour ce superviseur.',
+        })
+      }
+
+      if (
+        scopedRoleIds.responsableDisciples &&
+        values.idRoles.includes(scopedRoleIds.responsableDisciples) &&
+        values.famillesDisciples.length === 0
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['famillesDisciples'],
+          message: 'Choisissez au moins une famille des disciples pour ce responsable.',
         })
       }
 
@@ -109,6 +123,7 @@ export const emptyCompteForm: CompteFormValues = {
   mfaActive: 'false',
   idRoles: [],
   roleDepartments: { chefDepartement: [], superviseur: [] },
+  famillesDisciples: [],
 }
 
 export function toCompteCreate(values: CompteFormValues): CompteCreate {

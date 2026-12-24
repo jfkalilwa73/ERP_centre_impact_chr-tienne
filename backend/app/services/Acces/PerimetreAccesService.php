@@ -10,7 +10,6 @@ class PerimetreAccesService
     /** Aligné sur le front (hasWideAccess) + pilotage large. */
     private const ACCES_LARGE = [
         'membres.read',
-        'familles.read',
         'comptes.read',
         'roles.read',
         'roles.manage',

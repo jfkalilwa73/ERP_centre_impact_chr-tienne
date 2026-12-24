@@ -28,7 +28,22 @@ import { PersonneAvatar } from './PersonneAvatar'
 import { toPersonneCreate, type PersonneEditFormValues } from './schema'
 
 const PAGE_SIZE = 20
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 const CATALOG_LIMIT = 100
+
+function pagesAutour(page: number, totalPages: number): (number | '…')[] {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1)
+  const pages = new Set<number>([1, totalPages, page - 1, page, page + 1])
+  const triees = [...pages].filter((item) => item >= 1 && item <= totalPages).sort((a, b) => a - b)
+  const result: (number | '…')[] = []
+  let precedent: number | undefined
+  for (const item of triees) {
+    if (precedent !== undefined && item - precedent > 1) result.push('…')
+    result.push(item)
+    precedent = item
+  }
+  return result
+}
 
 function formatStat(value: number) {
   return new Intl.NumberFormat('fr-FR').format(value)
@@ -115,6 +130,7 @@ export function PersonnesPage() {
   const [departementFilter, setDepartementFilter] = useState('')
   const [familleFilter, setFamilleFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [formOpen, setFormOpen] = useState(false)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   const [formError, setFormError] = useState<string>()
@@ -128,7 +144,7 @@ export function PersonnesPage() {
   const catalogQuery = usePersonnes({ page: 1, limit: CATALOG_LIMIT })
   const currentQuery = usePersonnes({
     page,
-    limit: PAGE_SIZE,
+    limit: pageSize,
     q: submittedSearch || undefined,
     statut: (statutFilter || undefined) as PersonneStatut | undefined,
   })
@@ -215,7 +231,8 @@ export function PersonnesPage() {
     })
   }, [catalog, departementByPersonne, departementFilter, familleByPersonne, familleFilter])
 
-  const totalPages = Math.max(1, Math.ceil((currentQuery.data?.pagination.total ?? 0) / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil((currentQuery.data?.pagination.total ?? 0) / pageSize))
+  const totalPersonnes = currentQuery.data?.pagination.total ?? filtered.length
   const personnes = filtered
 
   const resetPage = () => setPage(1)
@@ -377,7 +394,7 @@ export function PersonnesPage() {
 
       {hasUnitFilter && (
         <Alert variant="info" title="Filtres par unité limités à la page affichée">
-          La recherche et le statut sont filtrés par l’API. Le département et la famille sont filtrés sur les {PAGE_SIZE}
+          La recherche et le statut sont filtrés par l’API. Le département et la famille sont filtrés sur les {pageSize}
           personnes de cette page ; l’API doit les prendre en charge pour filtrer toute la base.
         </Alert>
       )}
@@ -500,12 +517,32 @@ export function PersonnesPage() {
             </div>
           </div>
 
-      {(currentQuery.data?.pagination.total ?? 0) > PAGE_SIZE && (
-            <div className="flex items-center justify-between text-sm text-slate-500">
-              <p>
-            Page {page} / {totalPages} · {filtered.length} personne{filtered.length > 1 ? 's' : ''} affichée{filtered.length > 1 ? 's' : ''}
-              </p>
-              <div className="flex gap-2">
+      {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+              <div className="flex items-center gap-3">
+                <p>
+                  Page {page} / {totalPages} · {totalPersonnes} personne{totalPersonnes > 1 ? 's' : ''}
+                </p>
+                <label className="flex items-center gap-2 text-xs">
+                  <span>Par page</span>
+                  <Select
+                    value={pageSize}
+                    onChange={(event) => {
+                      setPageSize(Number(event.target.value))
+                      resetPage()
+                    }}
+                    aria-label="Personnes par page"
+                    className="w-auto py-1 text-xs"
+                  >
+                    {PAGE_SIZE_OPTIONS.map((taille) => (
+                      <option key={taille} value={taille}>
+                        {taille}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              </div>
+              <div className="flex items-center gap-1">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -514,6 +551,29 @@ export function PersonnesPage() {
                 >
                   Précédent
                 </Button>
+                {pagesAutour(page, totalPages).map((item, index) =>
+                  item === '…' ? (
+                    <span key={`ellipsis-${index}`} className="px-1 text-slate-400" aria-hidden="true">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setPage(item)}
+                      aria-label={`Page ${item}`}
+                      aria-current={item === page ? 'page' : undefined}
+                      className={cn(
+                        'flex size-8 items-center justify-center rounded-lg text-sm font-medium',
+                        item === page
+                          ? 'bg-brand-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100',
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ),
+                )}
                 <Button
                   variant="secondary"
                   size="sm"

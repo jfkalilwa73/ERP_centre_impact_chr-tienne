@@ -58,6 +58,18 @@ class IsolerDepartementsTest extends TestCase
         $this->getJson("/api/v1/departements/{$deptB->id_departement}")->assertOk();
     }
 
+    public function test_familles_read_ne_ouvre_pas_un_acces_large(): void
+    {
+        [$deptA] = $this->deuxDepartements();
+        $user = $this->compteAvecPermission('familles.read');
+        $this->seConnecter($user);
+
+        $liste = $this->getJson('/api/v1/departements')->assertOk();
+        $this->assertSame([], collect($liste->json('data'))->pluck('idDepartement')->all());
+
+        $this->getJson("/api/v1/departements/{$deptA->id_departement}")->assertForbidden();
+    }
+
     private function deuxDepartements(): array
     {
         $site = Site::query()->create([

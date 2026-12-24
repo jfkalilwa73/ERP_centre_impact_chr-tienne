@@ -17,31 +17,39 @@ class AccueilIndicateursController extends Controller
             ->where('role_metier.actif', true)
             ->pluck('role_metier.code');
 
-        if ($codes->intersect(['PASTEUR', 'CONSEIL_PASTORAL'])->isEmpty()) {
-            abort(403, 'Les indicateurs globaux sont réservés au pasteur et au conseil pastoral.');
+        $rolesSupervision = ['PASTEUR', 'CONSEIL_PASTORAL', 'ADMIN_FONCTIONNEL', 'MEMBRE_DGE'];
+
+        if ($codes->intersect($rolesSupervision)->isEmpty()) {
+            abort(403, 'Les indicateurs globaux sont réservés aux rôles de supervision.');
         }
 
         $now = CarbonImmutable::now('Africa/Kinshasa');
         $mois = $now->startOfMonth();
         $suivant = $mois->addMonth();
 
+        // L’accueil doit présenter les mêmes personnes que le catalogue Personnes.
+        // La table membre représente uniquement les adhésions formelles, pas toutes
+        // les fiches actives de l’église.
         $totaux = DB::selectOne(<<<'SQL'
             SELECT
-                COUNT(*) FILTER (WHERE membre.statut_membre = 'actif' AND personne.statut = 'actif') AS membres_eglise,
-                COUNT(*) FILTER (WHERE membre.statut_membre = 'actif' AND personne.statut = 'actif' AND membre.date_integration >= ?::date AND membre.date_integration < ?::date) AS nouveaux_membres_mois
-            FROM membre
-            JOIN personne ON personne.id_personne = membre.id_personne
-        SQL, [$mois->toDateString(), $suivant->toDateString()]);
+                COUNT(*) AS personnes_total,
+                COUNT(*) FILTER (WHERE statut = 'actif') AS personnes_actives,
+                COUNT(*) FILTER (WHERE date_creation >= ? AND date_creation < ?) AS nouvelles_personnes_mois
+            FROM personne
+        SQL, [$mois->toIso8601String(), $suivant->toIso8601String()]);
 
         $repartition = DB::selectOne(<<<'SQL'
             SELECT
-                COUNT(*) FILTER (WHERE personne.sexe = 'M' AND (personne.date_naissance IS NULL OR personne.date_naissance <= ?::date - INTERVAL '18 years')) AS hommes,
-                COUNT(*) FILTER (WHERE personne.sexe = 'F' AND (personne.date_naissance IS NULL OR personne.date_naissance <= ?::date - INTERVAL '18 years')) AS femmes,
-                COUNT(*) FILTER (WHERE personne.date_naissance > ?::date - INTERVAL '18 years') AS enfants
-            FROM membre
-            JOIN personne ON personne.id_personne = membre.id_personne
-            WHERE membre.statut_membre = 'actif' AND personne.statut = 'actif'
-        SQL, [$now->toDateString(), $now->toDateString(), $now->toDateString()]);
+                COUNT(*) FILTER (WHERE sexe = 'M' AND (date_naissance IS NULL OR date_naissance <= ?::date - INTERVAL '18 years')) AS hommes,
+                COUNT(*) FILTER (WHERE sexe = 'F' AND (date_naissance IS NULL OR date_naissance <= ?::date - INTERVAL '18 years')) AS femmes,
+                COUNT(*) FILTER (WHERE date_naissance > ?::date - INTERVAL '18 years') AS enfants,
+                COUNT(*) FILTER (
+                    WHERE (date_naissance IS NULL OR date_naissance <= ?::date - INTERVAL '18 years')
+                      AND sexe IS NULL
+                ) AS non_renseignes
+            FROM personne
+            WHERE statut = 'actif'
+        SQL, [$now->toDateString(), $now->toDateString(), $now->toDateString(), $now->toDateString()]);
 
         $croissance = DB::select(<<<'SQL'
             WITH mois AS (
@@ -54,11 +62,8 @@ class AccueilIndicateursController extends Controller
             SELECT to_char(mois.debut, 'YYYY-MM') AS mois,
                    COUNT(personne.id_personne) AS effectif
             FROM mois
-            LEFT JOIN membre
-              ON membre.statut_membre = 'actif'
-             AND membre.date_integration < mois.debut + INTERVAL '1 month'
             LEFT JOIN personne
-              ON personne.id_personne = membre.id_personne AND personne.statut = 'actif'
+              ON personne.date_creation < mois.debut + INTERVAL '1 month'
             GROUP BY mois.debut
             ORDER BY mois.debut
         SQL, [$mois->toDateString(), $mois->toDateString()]);
@@ -111,8 +116,9 @@ class AccueilIndicateursController extends Controller
 
         return response()->json(['data' => [
             'totaux' => [
-                'membresEglise' => (int) $totaux->membres_eglise,
-                'nouveauxMembresMois' => (int) $totaux->nouveaux_membres_mois,
+                'personnesTotal' => (int) $totaux->personnes_total,
+                'personnesActives' => (int) $totaux->personnes_actives,
+                'nouvellesPersonnesMois' => (int) $totaux->nouvelles_personnes_mois,
                 'responsables' => (int) $affectationsResponsables->responsables,
                 'nouveauxResponsablesMois' => (int) $affectationsResponsables->nouveaux_responsables_mois,
             ],
@@ -120,6 +126,7 @@ class AccueilIndicateursController extends Controller
                 'hommes' => (int) $repartition->hommes,
                 'femmes' => (int) $repartition->femmes,
                 'enfants' => (int) $repartition->enfants,
+                'nonRenseignes' => (int) $repartition->non_renseignes,
             ],
             'croissance' => array_map(fn ($item) => [
                 'mois' => $item->mois,

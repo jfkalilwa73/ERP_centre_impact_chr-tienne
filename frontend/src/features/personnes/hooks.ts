@@ -12,11 +12,14 @@ import type {
   PersonneUpdate,
 } from '@/types'
 import {
+  addNotePastorale,
   assignPersonneDepartement,
   assignPersonneFamille,
   createPersonne,
+  deleteNotePastorale,
   deletePersonne,
   getPersonne,
+  listNotesPastorales,
   listPersonneDepartements,
   listPersonneFamilles,
   listPersonnes,
@@ -25,6 +28,7 @@ import {
   uploadPersonnePhoto,
   updatePersonne,
   type ListPersonnesParams,
+  type NotePastorale,
 } from './api'
 
 export const personneKeys = {
@@ -33,6 +37,7 @@ export const personneKeys = {
   detail: (id: string) => [...personneKeys.all, 'detail', id] as const,
   affectations: (id: string) => [...personneKeys.all, 'affectations', id] as const,
   familles: (id: string) => [...personneKeys.all, 'familles', id] as const,
+  notes: (id: string) => [...personneKeys.all, 'notes-pastorales', id] as const,
 }
 
 export function usePersonnes(params: ListPersonnesParams, enabled = true) {
@@ -179,6 +184,36 @@ export function useUnassignFamille(personneId: string) {
     onSuccess: () => {
       invalidatePersonnes(queryClient, personneId)
       void queryClient.invalidateQueries({ queryKey: familleKeys.all })
+    },
+  })
+}
+
+export function useNotesPastorales(personneId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: personneKeys.notes(personneId ?? ''),
+    queryFn: () => listNotesPastorales(personneId!),
+    enabled: Boolean(personneId) && enabled,
+  })
+}
+
+export function useAddNotePastorale(personneId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation<NotePastorale, ApiError, string>({
+    mutationFn: (contenu) => addNotePastorale(personneId, contenu),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: personneKeys.notes(personneId) })
+    },
+  })
+}
+
+export function useDeleteNotePastorale(personneId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation<void, ApiError, string>({
+    mutationFn: (noteId) => deleteNotePastorale(personneId, noteId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: personneKeys.notes(personneId) })
     },
   })
 }

@@ -20,10 +20,12 @@ class PresenceFamilleDisciple extends Model
     protected $fillable = [
         'id_presence', 'id_famille_disciple', 'id_reunion', 'id_composition',
         'present', 'commentaire', 'enregistre_par',
+        'statut', 'presence_dimanche_suivant',
     ];
 
     protected $casts = [
         'present' => 'boolean',
+        'presence_dimanche_suivant' => 'boolean',
         'date_creation' => 'datetime',
     ];
 

@@ -74,8 +74,17 @@ export function CompteDetailPage() {
       role.actif &&
       !rolesDejaActifs.has(role.idRole) &&
       canonicalRoleCode(role) !== ROLE_CODES.CHEF_DEPARTEMENT &&
-      canonicalRoleCode(role) !== ROLE_CODES.SUPERVISEUR,
+      canonicalRoleCode(role) !== ROLE_CODES.SUPERVISEUR &&
+      canonicalRoleCode(role) !== ROLE_CODES.RESPONSABLE_DISCIPLES,
   )
+  const roleScopedAUnite = (roleId: string) => {
+    const code: string | undefined = roleCodesById.get(roleId)
+    return (
+      code === ROLE_CODES.CHEF_DEPARTEMENT ||
+      code === ROLE_CODES.SUPERVISEUR ||
+      code === ROLE_CODES.RESPONSABLE_DISCIPLES
+    )
+  }
   const roleCodesById = new Map(roles.map((role) => [role.idRole, canonicalRoleCode(role)]))
 
   const onAssign = handleSubmit((values) => {
@@ -202,9 +211,10 @@ export function CompteDetailPage() {
         </div>
 
         {canManageRoles && (
-          <Alert variant="info" title="Rôles liés à un département">
-            Pour attribuer ou retirer Chef de département ou Superviseur, utilisez Modifier le compte
-            dans la liste des comptes : cette action demande aussi les départements concernés.
+          <Alert variant="info" title="Rôles liés à une unité">
+            Pour attribuer ou retirer Chef de département, Superviseur ou Responsable des disciples,
+            utilisez Modifier le compte dans la liste des comptes : cette action demande aussi les
+            unités concernées.
           </Alert>
         )}
 
@@ -253,14 +263,10 @@ export function CompteDetailPage() {
                             variant="ghost"
                             size="sm"
                             className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                            disabled={
-                              roleCodesById.get(affectation.idRole) === ROLE_CODES.CHEF_DEPARTEMENT ||
-                              roleCodesById.get(affectation.idRole) === ROLE_CODES.SUPERVISEUR
-                            }
+                            disabled={roleScopedAUnite(affectation.idRole)}
                             title={
-                              roleCodesById.get(affectation.idRole) === ROLE_CODES.CHEF_DEPARTEMENT ||
-                              roleCodesById.get(affectation.idRole) === ROLE_CODES.SUPERVISEUR
-                                ? 'Retirez ce rôle depuis Modifier le compte pour mettre à jour aussi ses départements.'
+                              roleScopedAUnite(affectation.idRole)
+                                ? 'Retirez ce rôle depuis Modifier le compte pour mettre à jour aussi ses unités.'
                                 : undefined
                             }
                             isLoading={
@@ -269,8 +275,7 @@ export function CompteDetailPage() {
                             }
                             onClick={() => unassignMutation.mutate(affectation.idRole)}
                           >
-                            {roleCodesById.get(affectation.idRole) === ROLE_CODES.CHEF_DEPARTEMENT ||
-                            roleCodesById.get(affectation.idRole) === ROLE_CODES.SUPERVISEUR
+                            {roleScopedAUnite(affectation.idRole)
                               ? 'Modifier dans Comptes'
                               : 'Retirer'}
                           </Button>

@@ -22,10 +22,10 @@ class FamilleDiscipleTest extends TestCase
 
     public function test_creer_lister_admettre_et_retirer(): void
     {
-        $this->seConnecter();
+        $user = $this->seConnecter();
         $siteId = $this->site();
         $depId = $this->departement($siteId);
-        $idPersonne = $this->personne();
+        $idPersonne = $this->personne($user->id);
 
         AffecterDepartement::query()->create([
             'id_personne' => $idPersonne,
@@ -76,7 +76,7 @@ class FamilleDiscipleTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
-        $this->accorderDroits($user, 'membres.create', 'familles.read', 'familles.create', 'familles.update');
+        $this->accorderDroits($user, 'membres.create', 'disciples.read', 'disciples.create', 'disciples.update');
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',
@@ -85,10 +85,11 @@ class FamilleDiscipleTest extends TestCase
         return $user;
     }
 
-    private function personne(): string
+    private function personne(?int $userId = null): string
     {
         return Personne::query()->create([
             'id_personne' => (string) Str::uuid(),
+            'user_id' => $userId,
             'nom' => 'Nkulu',
             'prenom' => 'Sarah',
             'statut' => 'actif',

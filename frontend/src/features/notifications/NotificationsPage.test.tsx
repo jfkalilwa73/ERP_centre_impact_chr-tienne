@@ -146,6 +146,7 @@ describe('notifications superviseur', () => {
     await user.click(await screen.findByRole('button', { name: 'Ouvrir le menu' }, { timeout: 8000 }))
     await user.click(screen.getByRole('link', { name: /Notifications/ }))
     expect(await screen.findByText('Présence faible : Daniel KASONGO')).toBeTruthy()
+    expect(await screen.findByText(/Compte rendu à produire : Préparation du culte/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Répondre' })).toBeNull()
 
     await seDeconnecter(user)

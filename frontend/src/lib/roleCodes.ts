@@ -1,6 +1,7 @@
 /**
- * 20 rôles de référence du cahier des charges, plus deux fonctions
- * opérationnelles déjà en service (accueil, chef de famille d'impact).
+ * 20 rôles de référence du cahier des charges, plus les fonctions
+ * opérationnelles déjà en service (accueil, chef de famille d'impact,
+ * responsable des familles des disciples).
  */
 export const ROLE_CODES = {
   ADMIN_FONCTIONNEL: 'ADMIN_FONCTIONNEL',
@@ -25,6 +26,7 @@ export const ROLE_CODES = {
   MEMBRE: 'MEMBRE',
   RESPONSABLE_ACCUEIL: 'RESPONSABLE_ACCUEIL',
   CHEF_FAMILLE: 'CHEF_FAMILLE',
+  RESPONSABLE_DISCIPLES: 'RESPONSABLE_DISCIPLES',
 } as const
 
 function normalizedRoleName(value: string) {

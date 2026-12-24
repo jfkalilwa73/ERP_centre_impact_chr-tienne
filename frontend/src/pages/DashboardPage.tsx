@@ -34,6 +34,7 @@ import { getPilotageSyncStatus, shouldSyncPilotage, subscribePilotageSyncStatus 
 import { cn } from '@/lib/cn'
 import { PERMISSIONS } from '@/lib/permissions'
 import { useCurrentUser, useHasPermission, useSessionProfil } from '@/stores/authStore'
+import { ApiError } from '@/lib/apiError'
 
 export function DashboardPage() {
   const user = useCurrentUser()
@@ -43,12 +44,14 @@ export function DashboardPage() {
   const voitAccueilComplet = isPastoralRole(user)
   const hasDepartementsRead = useHasPermission(PERMISSIONS.DEPARTEMENTS_READ)
   const hasFamillesRead = useHasPermission(PERMISSIONS.FAMILLES_READ)
+  const hasDisciplesRead = useHasPermission(PERMISSIONS.DISCIPLES_READ)
   const hasMembresRead = useHasPermission(PERMISSIONS.MEMBRES_READ)
   const hasBudgetRead = useHasPermission(PERMISSIONS.BUDGET_READ)
   const hasFinanceRead = useHasPermission(PERMISSIONS.FINANCE_READ)
   const canReadFinances = hasBudgetRead || hasFinanceRead
   const canDepartements = voitAccueilComplet || hasDepartementsRead
   const canFamilles = voitAccueilComplet || hasFamillesRead
+  const canDisciples = voitAccueilComplet || hasDisciplesRead
   const canMembres = voitAccueilComplet || hasMembresRead
   const pilotageSync = useSyncExternalStore(
     subscribePilotageSyncStatus,
@@ -76,7 +79,7 @@ export function DashboardPage() {
   const famillesDisciplesQuery = useQuery({
     queryKey: ['familles-disciples'],
     queryFn: listFamillesDisciples,
-    enabled: voitAccueilComplet && canFamilles,
+    enabled: voitAccueilComplet && canDisciples,
     staleTime: 30_000,
   })
   const indicateursAccueilQuery = useQuery({
@@ -103,7 +106,7 @@ export function DashboardPage() {
   const programmationsSemaineQuery = useQuery({
     queryKey: ['familles-disciples', 'programmations', lundiProgrammeCle],
     queryFn: () => chargerProgrammationsFamilles(lundiProgrammeCle, lundiProgrammeCle),
-    enabled: voitAccueilComplet && canFamilles,
+    enabled: voitAccueilComplet && canDisciples,
     staleTime: 30_000,
   })
   const familleDiscipleProgrammeeId = getProgrammationsFamilles()[lundiProgrammeCle]
@@ -113,7 +116,7 @@ export function DashboardPage() {
   const checklistFamilleQuery = useQuery({
     queryKey: ['familles-disciples', familleDiscipleCourante?.idFamilleDisciple, 'checklist', datePreparationCulte],
     queryFn: () => getChecklistPreparationCulte(familleDiscipleCourante!.idFamilleDisciple, datePreparationCulte),
-    enabled: canFamilles && Boolean(familleDiscipleCourante),
+    enabled: canDisciples && Boolean(familleDiscipleCourante),
     staleTime: 30_000,
   })
   const departements = departementsQuery.data?.data ?? []
@@ -144,11 +147,11 @@ export function DashboardPage() {
   const tousLesPointsCultes = familleDiscipleCourante ? pointsChecklistFamille : []
   const totalPointsCultes = tousLesPointsCultes.length
   const pointsCultesFaits = tousLesPointsCultes.filter((point) => point.fait).length
-  const checklistsFamillesEnChargement = canFamilles && (
+  const checklistsFamillesEnChargement = canDisciples && (
     famillesDisciplesQuery.isLoading || programmationsSemaineQuery.isLoading ||
     Boolean(familleDiscipleCourante && (checklistFamilleQuery.isLoading || departementsQuery.isLoading))
   )
-  const checklistsFamillesEnErreur = canFamilles && (
+  const checklistsFamillesEnErreur = canDisciples && (
     famillesDisciplesQuery.isError || programmationsSemaineQuery.isError ||
     Boolean(familleDiscipleCourante && (checklistFamilleQuery.isError || departementsQuery.isError))
   )
@@ -172,12 +175,15 @@ export function DashboardPage() {
 
   const sansRole = (user?.roles.length ?? 0) === 0
   const sansDroit = permissions.length === 0
-  const membresEglise = indicateursAccueil?.totaux.membresEglise ?? 0
+  const personnesTotal = indicateursAccueil?.totaux.personnesTotal ?? 0
+  const personnesActives = indicateursAccueil?.totaux.personnesActives ?? 0
   const responsables = indicateursAccueil?.totaux.responsables ?? 0
-  const nouveauxMembres = indicateursAccueil?.totaux.nouveauxMembresMois ?? 0
+  const nouvellesPersonnes = indicateursAccueil?.totaux.nouvellesPersonnesMois ?? 0
   const nouveauxResponsables = indicateursAccueil?.totaux.nouveauxResponsablesMois ?? 0
   const partResponsables =
-    membresEglise === 0 ? 0 : Math.round((responsables / membresEglise) * 100)
+    personnesActives === 0 ? 0 : Math.round((responsables / personnesActives) * 100)
+  const partPersonnesActives =
+    personnesTotal === 0 ? 0 : Math.round((personnesActives / personnesTotal) * 100)
   const unites = [
     ...departementsActifs.map((item) => ({ id: item.idDepartement, nom: item.nom })),
     ...famillesActives.map((item) => ({ id: item.idFamille, nom: item.nom })),
@@ -196,7 +202,9 @@ export function DashboardPage() {
   if (canDepartements && departementsQuery.isError) erreursAccueil.push('Impossible de charger les départements.')
   if (canFamilles && famillesQuery.isError) erreursAccueil.push('Impossible de charger les familles d’impact.')
   if (canFamilles && famillesDisciplesQuery.isError) erreursAccueil.push('Impossible de charger les familles des Disciples et leurs programmes.')
-  if (canFamilles && familleDiscipleCourante && checklistFamilleQuery.isError) erreursAccueil.push('Impossible de charger la checklist de préparation du culte.')
+  if (canFamilles && familleDiscipleCourante && checklistFamilleQuery.isError) {
+    erreursAccueil.push(messageErreurChecklist(checklistFamilleQuery.error))
+  }
 
   const avertissementsAccueil: string[] = []
   if (departementsQuery.isSuccess && !departementsComplets) avertissementsAccueil.push('La liste des départements est limitée aux 100 premiers résultats.')
@@ -226,7 +234,9 @@ export function DashboardPage() {
                 checklistsFamillesEnChargement
                   ? 'Chargement des checklists des familles…'
                   : checklistsFamillesEnErreur
-                  ? 'Checklist de la famille momentanément indisponible.'
+                  ? familleDiscipleCourante && checklistFamilleQuery.isError
+                    ? messageErreurChecklist(checklistFamilleQuery.error)
+                    : 'Impossible de charger les familles ou leur programmation depuis le serveur.'
                   : !departementsComplets
                   ? 'Progression indisponible : tous les départements ne sont pas chargés.'
                   : !familleDiscipleCourante
@@ -310,9 +320,11 @@ export function DashboardPage() {
           {canMembres && (
             <ApparitionScroll decalage={160}>
               <IndicateurCarte
-                label="Membres de l'église"
-                valeur={donneesMembresDisponibles ? String(membresEglise) : '—'}
-                indication={donneesMembresDisponibles ? indicationMois(nouveauxMembres) : 'Indicateur global indisponible'}
+                  label="Membres actifs"
+                  valeur={donneesMembresDisponibles ? String(personnesActives) : '—'}
+                  indication={donneesMembresDisponibles
+                    ? `${indicationMois(nouvellesPersonnes)} · ${partPersonnesActives}% de la base`
+                    : 'Indicateur global indisponible'}
                 icon={Users}
               />
             </ApparitionScroll>
@@ -325,9 +337,9 @@ export function DashboardPage() {
                 indication={
                   !donneesMembresDisponibles
                     ? 'Indicateur global indisponible'
-                    : membresEglise === 0
+                    : personnesActives === 0
                     ? indicationMois(nouveauxResponsables)
-                    : `${partResponsables}% des membres`
+                    : `${partResponsables}% des personnes actives (${personnesActives})`
                 }
                 icon={Crown}
               />
@@ -431,6 +443,19 @@ function IndicateurCarte({
       </p>
     </section>
   )
+}
+
+function messageErreurChecklist(error: unknown) {
+  if (!(error instanceof ApiError)) {
+    return 'Checklist indisponible : vérifiez que le backend et sa migration de checklist sont à jour.'
+  }
+
+  if (error.status === 0) return 'Checklist indisponible : le backend ne répond pas.'
+  if (error.status === 401) return 'Checklist indisponible : votre session a expiré.'
+  if (error.status === 403) return 'Checklist indisponible : votre compte ne peut pas consulter les Familles des Disciples.'
+  if (error.status === 404) return 'Checklist indisponible : l’API ou la famille programmée est introuvable. Vérifiez que le backend est à jour.'
+  if (error.status === 422) return 'Checklist indisponible : la date du culte n’est pas acceptée par le serveur.'
+  return 'Checklist indisponible : vérifiez que la migration de stockage checklist a été appliquée dans la base erp_eglise.'
 }
 
 function UniteSection({ titre, children }: { titre: string; children: ReactNode }) {

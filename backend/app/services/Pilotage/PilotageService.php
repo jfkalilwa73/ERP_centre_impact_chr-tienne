@@ -26,7 +26,6 @@ class PilotageService
 
     private const LARGE = [
         'membres.read',
-        'familles.read',
         'comptes.read',
         'roles.read',
         'roles.manage',

@@ -8,12 +8,13 @@ export type AccueilUniteIndicateur = {
 
 export type AccueilIndicateurs = {
   totaux: {
-    membresEglise: number
-    nouveauxMembresMois: number
+    personnesTotal: number
+    personnesActives: number
+    nouvellesPersonnesMois: number
     responsables: number
     nouveauxResponsablesMois: number
   }
-  repartition: { hommes: number; femmes: number; enfants: number }
+  repartition: { hommes: number; femmes: number; enfants: number; nonRenseignes: number }
   croissance: { mois: string; effectif: number }[]
   departements: AccueilUniteIndicateur[]
   familles: AccueilUniteIndicateur[]

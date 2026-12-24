@@ -34,3 +34,9 @@ export function isStructureRole(fonction?: string) {
 export function canAccessFamilleUnit(fonction?: string) {
   return isSupervisionRole(fonction) || isLeadershipRole(fonction)
 }
+
+/** Un responsable peut voir et gérer sa propre famille */
+export function canAccessFamilleUnitAsLeader(fonction?: string) {
+  const role = roleFamille(fonction)
+  return role === 'Superviseur' || role === 'Chef' || role === 'Adjoint' || role === 'Responsable'
+}

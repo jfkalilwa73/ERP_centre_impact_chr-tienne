@@ -54,6 +54,9 @@ export const seedPermissions: Permission[] = [
   permission('000000000014', PERMISSIONS.FAMILLES_CREATE, "Créer une famille d'impact"),
   permission('000000000015', PERMISSIONS.FAMILLES_UPDATE, "Modifier une famille d'impact"),
   permission('000000000016', PERMISSIONS.FAMILLES_DELETE, "Supprimer une famille d'impact sans membre"),
+  permission('000000000042', PERMISSIONS.DISCIPLES_READ, 'Consulter les familles des disciples'),
+  permission('000000000043', PERMISSIONS.DISCIPLES_CREATE, 'Créer une famille des disciples'),
+  permission('000000000044', PERMISSIONS.DISCIPLES_UPDATE, 'Modifier les familles des disciples, leurs membres, programmations et checklists'),
   permission('000000000017', PERMISSIONS.ROLES_READ, 'Consulter les rôles et les permissions'),
   permission('000000000004', PERMISSIONS.ROLES_MANAGE, 'Administrer les rôles et les permissions'),
   permission('000000000005', PERMISSIONS.AUDIT_READ, "Consulter les traces d'audit"),
@@ -144,6 +147,15 @@ export const chefFamilleRole = role(
   'Pilote sa famille : équipe, activités, demandes, budget et rapports.',
   1,
   '2026-04-01T08:00:00Z',
+)
+
+export const responsableDisciplesRole = role(
+  '000000000017',
+  ROLE_CODES.RESPONSABLE_DISCIPLES,
+  'Responsable Familles des Disciples',
+  'Gère les familles des disciples : composition, programmation et préparation du culte.',
+  1,
+  '2026-12-22T08:00:00Z',
 )
 
 export const adminTechniqueRole = role(
@@ -322,6 +334,7 @@ export const seedRoles: Role[] = [
   membreRole,
   accueilRole,
   chefFamilleRole,
+  responsableDisciplesRole,
 ]
 
 export type RolePermissionLink = {
@@ -374,6 +387,7 @@ export const seedRolePermissions: RolePermissionLink[] = [
     PERMISSIONS.DEMANDES_READ,
     PERMISSIONS.ALERTES_READ,
     PERMISSIONS.PERFORMANCES_READ,
+    PERMISSIONS.DISCIPLES_READ,
   ]),
   ...permissionLinks(conseilPastoralRole, [
     PERMISSIONS.MEMBRES_READ,
@@ -395,6 +409,7 @@ export const seedRolePermissions: RolePermissionLink[] = [
     PERMISSIONS.DEMANDES_READ,
     PERMISSIONS.ALERTES_READ,
     PERMISSIONS.PERFORMANCES_READ,
+    PERMISSIONS.DISCIPLES_READ,
   ]),
   ...permissionLinks(membreDgeRole, [
     PERMISSIONS.MEMBRES_READ,
@@ -417,6 +432,9 @@ export const seedRolePermissions: RolePermissionLink[] = [
     PERMISSIONS.RAPPORTS_READ,
     PERMISSIONS.DEMANDES_READ,
     PERMISSIONS.DEMANDES_CREATE,
+    PERMISSIONS.DISCIPLES_READ,
+    PERMISSIONS.DISCIPLES_CREATE,
+    PERMISSIONS.DISCIPLES_UPDATE,
   ]),
   ...permissionLinks(superviseurRole, [
     PERMISSIONS.DEPARTEMENTS_READ,
@@ -493,6 +511,7 @@ export const seedRolePermissions: RolePermissionLink[] = [
     PERMISSIONS.SITES_READ,
     PERMISSIONS.DEPARTEMENTS_READ,
     PERMISSIONS.FAMILLES_READ,
+    PERMISSIONS.DISCIPLES_READ,
   ]),
   ...permissionLinks(chefFamilleRole, [
     PERMISSIONS.EQUIPES_READ,
@@ -506,6 +525,14 @@ export const seedRolePermissions: RolePermissionLink[] = [
     PERMISSIONS.RAPPORTS_CREATE,
     PERMISSIONS.DEMANDES_READ,
     PERMISSIONS.DEMANDES_CREATE,
+  ]),
+  ...permissionLinks(responsableDisciplesRole, [
+    PERMISSIONS.MEMBRES_READ,
+    PERMISSIONS.DEPARTEMENTS_READ,
+    PERMISSIONS.FAMILLES_READ,
+    PERMISSIONS.DISCIPLES_READ,
+    PERMISSIONS.DISCIPLES_CREATE,
+    PERMISSIONS.DISCIPLES_UPDATE,
   ]),
 ]
 

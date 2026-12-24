@@ -22,7 +22,7 @@ class ReunionFamilleDisciple extends Model
 
     protected $fillable = [
         'id_reunion', 'id_famille_disciple', 'titre', 'debut', 'fin',
-        'lieu', 'statut', 'notes', 'cree_par',
+        'lieu', 'statut', 'notes', 'cree_par', 'type_culte',
     ];
 
     protected $casts = [

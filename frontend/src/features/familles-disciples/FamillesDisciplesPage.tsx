@@ -11,12 +11,13 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { DepartementBanner } from '@/features/departements/banner'
 import { isPastoralRole } from '@/features/auth/orgRoles'
+import { useAccessScope } from '@/features/auth/accessScope'
 import { useDepartements } from '@/features/departements/hooks'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import { PERMISSIONS } from '@/lib/permissions'
 import { syncAlertes } from '@/features/notifications/alertes'
 import { chargerProgrammationsFamilles, getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, programmationFamilleDisponible, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
-import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDisciples, type FamilleDisciple } from './api'
+import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDiscipleResponsable, listFamillesDisciples, type FamilleDisciple } from './api'
 import { FamilleDiscipleOperations, GraphiqueCroissanceFamille } from './FamilleDiscipleOperations'
 
 const queryKeys = {
@@ -50,15 +51,33 @@ export function FamillesDisciplesPage() {
   const user = useCurrentUser()
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: queryKeys.all, queryFn: listFamillesDisciples })
-  const families = (query.data?.data ?? []).filter((item) => item.statut === 'actif')
+  const allFamilies = (query.data?.data ?? []).filter((item) => item.statut === 'actif')
+  const responsableFamilleQuery = useQuery({
+    queryKey: ['famille-disciple-responsable', user?.personne.idPersonne],
+    queryFn: () => listFamillesDiscipleResponsable(user?.personne.idPersonne ?? ''),
+    enabled: Boolean(user?.personne.idPersonne),
+    staleTime: 30_000,
+  })
+  const userFamilyIds = new Set(
+    (responsableFamilleQuery.data ?? []).map((famille) => famille.idFamilleDisciple),
+  )
+
+  // Un responsable de famille spécifique ne voit QUE ses familles, même s'il a les permissions de création/modification
+  // Seuls les rôles pastoraux peuvent voir toutes les familles
+  const canViewAllFamilies = isPastoralRole(user)
+
+  const families = canViewAllFamilies
+    ? allFamilies
+    : allFamilies.filter((family) => userFamilyIds.has(family.idFamilleDisciple))
   const [recherche, setRecherche] = useState('')
   const [creationOuverte, setCreationOuverte] = useState(false)
   const [nomNouvelleFamille, setNomNouvelleFamille] = useState('')
   const [messageCreation, setMessageCreation] = useState('')
   const [dateDebutNouvelleFamille, setDateDebutNouvelleFamille] = useState(() => new Date().toISOString().slice(0, 10))
   const pastoralRole = isPastoralRole(user)
-  const peutCreer = useHasPermission(PERMISSIONS.FAMILLES_CREATE) || pastoralRole
-  const peutProgrammer = useHasPermission(PERMISSIONS.FAMILLES_UPDATE) || pastoralRole
+  const peutCreer = useHasPermission(PERMISSIONS.DISCIPLES_CREATE) || pastoralRole
+  const peutProgrammer = useHasPermission(PERMISSIONS.DISCIPLES_UPDATE) || pastoralRole
+  const estResponsableUnique = !canViewAllFamilies && families.length === 1
   const detailQueries = useQueries({
     queries: families.map((family) => ({
       queryKey: queryKeys.detail(family.idFamilleDisciple),
@@ -147,14 +166,14 @@ export function FamillesDisciplesPage() {
       <ApparitionScroll>
         <DepartementBanner
           prenom={user?.personne.prenom || 'à vous'}
-          titre="Tableau de bord · Familles des Disciples"
+          titre={estResponsableUnique && families.length > 0 ? `Tableau de bord · ${families[0]?.nom || 'Votre famille'}` : 'Tableau de bord · Familles des Disciples'}
           compact
-          message=""
+          message={estResponsableUnique && families.length > 0 ? 'Vous êtes responsable de cette famille.' : ''}
           action={(families.length > 0 || peutCreer) && (
             <div className="flex flex-wrap items-center gap-3 text-sm text-white/90">
               {families.length > 0 && <span><span className="text-white/65">Culte suivi :</span>{' '}<strong className="font-semibold">{dateLabel(dateCulte)}</strong></span>}
               {familleProgrammee && <span><span className="text-white/65">Famille programmée :</span>{' '}<strong className="font-semibold">{familleProgrammee.nom}</strong></span>}
-              {peutCreer && <Button type="button" variant="glass" onClick={() => { creationMutation.reset(); setCreationOuverte(true) }}><Plus className="size-4" />Créer une famille</Button>}
+              {!estResponsableUnique && peutCreer && <Button type="button" variant="glass" onClick={() => { creationMutation.reset(); setCreationOuverte(true) }}><Plus className="size-4" />Créer une famille</Button>}
             </div>
           )}
           progressions={familleProgrammeeSuivi ? [{
@@ -474,6 +493,7 @@ function IndicateurCarte({
 export function FamilleDiscipleDetailPage() {
   const { familleDiscipleId = '' } = useParams()
   const user = useCurrentUser()
+  const scope = useAccessScope()
   const query = useQuery({
     queryKey: queryKeys.detail(familleDiscipleId),
     queryFn: () => getFamilleDisciple(familleDiscipleId),
@@ -530,12 +550,14 @@ export function FamilleDiscipleDetailPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-      <Link
-        to="/familles-disciples"
-        className="inline-flex h-10 w-fit items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-      >
-        <ArrowLeft className="size-4" />Retour aux familles
-      </Link>
+      {!scope.isLoading && !scope.isResponsableFamilleDisciple && (
+        <Link
+          to="/familles-disciples"
+          className="inline-flex h-10 w-fit items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+        >
+          <ArrowLeft className="size-4" />Retour aux familles
+        </Link>
+      )}
       {query.isLoading && <ChargementCentre label="Chargement de la famille…" page />}
       {query.isError && <Alert variant="error" title="Impossible de charger cette famille">{query.error.message}</Alert>}
       {famille && (

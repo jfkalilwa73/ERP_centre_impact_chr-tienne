@@ -3,21 +3,42 @@
 namespace App\Services\Famille;
 
 use App\Models\AffecterDepartement;
+use App\Models\AffecterFamilleDisciple;
 use App\Models\CompositionFamilleDisciple;
 use App\Models\Departement;
 use App\Models\FamilleDisciple;
 use App\Models\Membre;
 use App\Models\Personne;
+use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class FamilleDiscipleService
 {
-    public function lister(int $page, int $limit)
+    private const ROLES_SUPERVISION = ['PASTEUR', 'CONSEIL_PASTORAL', 'ADMIN_FONCTIONNEL', 'MEMBRE_DGE'];
+
+    public function lister(int $page, int $limit, ?User $user = null)
     {
-        $resultat = FamilleDisciple::query()
-            ->with(['responsable', 'compositions' => fn ($q) => $q->where('actif', true)->with(['membre.personne', 'departementOrigine'])])
-            ->orderBy('nom')
-            ->paginate($limit, ['*'], 'page', $page);
+        $query = FamilleDisciple::query()
+            ->with(['responsable', 'compositions' => fn ($q) => $q->where('actif', true)->with(['membre.personne', 'departementOrigine'])]);
+
+        if ($user) {
+            $roleCodes = $user->rolesMetier()
+                ->where('role_metier.actif', true)
+                ->pluck('role_metier.code');
+
+            if ($roleCodes->intersect(self::ROLES_SUPERVISION)->isEmpty()) {
+                $idPersonne = $user->personne?->id_personne;
+
+                if ($idPersonne) {
+                    $query->whereIn('id_famille_disciple', $this->idsFamillesDiscipleResponsable($idPersonne));
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+            }
+        }
+
+        $resultat = $query->orderBy('nom')->paginate($limit, ['*'], 'page', $page);
 
         $totalDep = Departement::query()->where('actif', true)->count();
 
@@ -39,6 +60,59 @@ class FamilleDiscipleService
         }
 
         return $this->enrichir($famille);
+    }
+
+    public function assertAcces(string $familleId, ?User $user): void
+    {
+        if (! FamilleDisciple::query()->whereKey($familleId)->exists()) {
+            abort(404, 'Famille des Disciples introuvable.');
+        }
+
+        if (! $user) {
+            abort(403);
+        }
+
+        $roleCodes = $user->rolesMetier()
+            ->where('role_metier.actif', true)
+            ->pluck('role_metier.code');
+
+        if ($roleCodes->intersect(self::ROLES_SUPERVISION)->isNotEmpty()) {
+            return;
+        }
+
+        $idPersonne = $user->personne?->id_personne;
+        if (! $idPersonne || ! in_array($familleId, $this->idsFamillesDiscipleResponsable($idPersonne), true)) {
+            abort(403, 'Cette Famille des Disciples est hors de votre périmètre.');
+        }
+    }
+
+    /** @return Collection<int, Personne> */
+    public function candidats(string $familleId, ?string $recherche = null)
+    {
+        $idsMembresDansFamille = CompositionFamilleDisciple::query()
+            ->where('id_famille_disciple', $familleId)
+            ->where('actif', true)
+            ->pluck('id_membre');
+
+        $idsPersonnesDisponibles = Membre::query()
+            ->when($idsMembresDansFamille->isNotEmpty(), fn ($query) => $query->whereNotIn('id_membre', $idsMembresDansFamille))
+            ->pluck('id_personne');
+
+        return Personne::query()
+            ->whereIn('id_personne', $idsPersonnesDisponibles)
+            ->when($recherche, function ($query, string $terme) {
+                $like = '%'.$terme.'%';
+                $query->where(function ($sousRequete) use ($like) {
+                    $sousRequete->where('nom', 'ilike', $like)
+                        ->orWhere('prenom', 'ilike', $like)
+                        ->orWhere('postnom', 'ilike', $like)
+                        ->orWhere('telephone', 'ilike', $like);
+                });
+            })
+            ->orderBy('nom')
+            ->orderBy('prenom')
+            ->limit(200)
+            ->get(['id_personne', 'nom', 'prenom', 'postnom', 'telephone']);
     }
 
     public function creer(array $donnees): FamilleDisciple
@@ -102,6 +176,7 @@ class FamilleDiscipleService
             $inactive->date_fin = null;
             $inactive->date_debut = $donnees['date_accueil'] ?? now();
             $inactive->departement_origine_id = $departementId;
+            $inactive->nouveau_venu = (bool) ($donnees['nouveauVenu'] ?? false);
             $inactive->save();
             $composition = $inactive;
         } else {
@@ -112,6 +187,7 @@ class FamilleDiscipleService
                 'departement_origine_id' => $departementId,
                 'date_debut' => $donnees['date_accueil'] ?? now(),
                 'actif' => true,
+                'nouveau_venu' => (bool) ($donnees['nouveauVenu'] ?? false),
             ]);
         }
 
@@ -170,6 +246,68 @@ class FamilleDiscipleService
             'statut' => $composition->familleDisciple->statut,
             'modeSimulation' => false,
         ];
+    }
+
+    /**
+     * @return array<int, array{idFamilleDisciple: string, nomFamilleDisciple: string, statut: string, modeSimulation: bool}>
+     */
+    public function pourResponsable(string $personneId): array
+    {
+        if (! Personne::query()->whereKey($personneId)->exists()) {
+            abort(404, 'Personne introuvable.');
+        }
+
+        return FamilleDisciple::query()
+            ->whereIn('id_famille_disciple', $this->idsFamillesDiscipleResponsable($personneId))
+            ->where('statut', 'actif')
+            ->orderBy('nom')
+            ->get()
+            ->map(fn (FamilleDisciple $famille) => [
+                'idFamilleDisciple' => $famille->id_famille_disciple,
+                'nomFamilleDisciple' => $famille->nom,
+                'statut' => $famille->statut,
+                'modeSimulation' => false,
+            ])
+            ->all();
+    }
+
+    public function modifier(string $id, array $donnees): FamilleDisciple
+    {
+        $famille = $this->trouver($id);
+
+        if (! empty($donnees['responsable_id']) && ! Personne::query()->whereKey($donnees['responsable_id'])->exists()) {
+            abort(404, 'Responsable introuvable.');
+        }
+
+        $famille->update([
+            'nom' => $donnees['nom'] ?? $famille->nom,
+            'periode_debut' => $donnees['periode_debut'] ?? $famille->periode_debut,
+            'periode_fin' => $donnees['periode_fin'] ?? $famille->periode_fin,
+            'responsable_id' => $donnees['responsable_id'] ?? $famille->responsable_id,
+            'statut' => $donnees['statut'] ?? $famille->statut,
+        ]);
+
+        return $this->trouver($famille->id_famille_disciple);
+    }
+
+    /** @return array<int, string> */
+    private function idsFamillesDiscipleResponsable(string $personneId): array
+    {
+        $idsDirects = FamilleDisciple::query()
+            ->where('responsable_id', $personneId)
+            ->pluck('id_famille_disciple');
+
+        $idsAffectations = AffecterFamilleDisciple::query()
+            ->where('id_personne', $personneId)
+            ->where('actif', true)
+            ->where(function ($query) {
+                $query->whereRaw('LOWER(fonction) LIKE ?', ['%responsable%'])
+                    ->orWhereRaw('LOWER(fonction) LIKE ?', ['%chef%'])
+                    ->orWhereRaw('LOWER(fonction) LIKE ?', ['%superviseur%']);
+            })
+            ->pluck('id_famille_disciple');
+
+        return $idsDirects->merge($idsAffectations)->unique()->values()->all();
     }
 
     private function composition(string $familleId, string $compositionId): CompositionFamilleDisciple

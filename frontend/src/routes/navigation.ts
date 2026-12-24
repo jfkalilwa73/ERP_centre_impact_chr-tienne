@@ -42,7 +42,21 @@ export function isNavGroup(entry: NavEntry): entry is NavGroup {
 export const navigation: NavEntry[] = [
   { to: '/', label: 'Accueil', icon: LayoutDashboard },
   { to: '/personnes', label: 'Personnes', icon: Users, permission: PERMISSIONS.MEMBRES_READ },
-  { to: '/familles-disciples', label: 'Familles des Disciples', icon: UsersRound, permission: PERMISSIONS.FAMILLES_READ },
+  {
+    id: 'familles-disciples',
+    label: 'Familles des Disciples',
+    icon: UsersRound,
+    permission: PERMISSIONS.DISCIPLES_READ,
+    children: [
+      {
+        to: '/familles-disciples',
+        label: 'Toutes les familles des disciples',
+        icon: List,
+        permission: PERMISSIONS.DISCIPLES_READ,
+        end: true,
+      },
+    ],
+  },
   {
     id: 'departements',
     label: 'Départements',

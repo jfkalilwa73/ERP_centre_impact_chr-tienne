@@ -51,14 +51,16 @@ abstract class TestCase extends BaseTestCase
 
         foreach ($codes as $code) {
             [$module, $action] = explode('.', $code, 2);
-            $permission = PermissionMetier::query()->create([
-                'id_permission' => (string) Str::uuid(),
-                'code' => $code,
-                'module' => $module,
-                'action' => $action,
-                'description' => $code,
-                'actif' => true,
-            ]);
+            $permission = PermissionMetier::query()->firstOrCreate(
+                ['code' => $code],
+                [
+                    'id_permission' => (string) Str::uuid(),
+                    'module' => $module,
+                    'action' => $action,
+                    'description' => $code,
+                    'actif' => true,
+                ],
+            );
             $role->permissions()->attach($permission->id_permission);
         }
 

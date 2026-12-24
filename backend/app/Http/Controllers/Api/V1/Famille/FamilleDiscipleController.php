@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Famille\StoreCompositionFamilleDiscipleRequest;
 use App\Http\Requests\Famille\StoreFamilleDiscipleRequest;
 use App\Http\Requests\Famille\UpdateCompositionFamilleDiscipleRequest;
+use App\Http\Requests\Famille\UpdateFamilleDiscipleRequest;
 use App\Http\Resources\Famille\CompositionFamilleDiscipleResource;
 use App\Http\Resources\Famille\FamilleDiscipleResource;
 use App\Services\Famille\FamilleDiscipleService;
@@ -21,7 +22,7 @@ class FamilleDiscipleController extends Controller
     {
         $page = max(1, (int) $request->query('page', 1));
         $limit = min(100, max(1, (int) $request->query('limit', 20)));
-        $resultat = $this->familles->lister($page, $limit);
+        $resultat = $this->familles->lister($page, $limit, $request->user());
 
         return response()->json([
             'data' => FamilleDiscipleResource::collection($resultat->items())->resolve(),
@@ -41,15 +42,39 @@ class FamilleDiscipleController extends Controller
         return response()->json((new FamilleDiscipleResource($famille))->resolve(), Response::HTTP_CREATED);
     }
 
-    public function show(string $familleDiscipleId): JsonResponse
+    public function show(Request $request, string $familleDiscipleId): JsonResponse
     {
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
+
         return response()->json(
             (new FamilleDiscipleResource($this->familles->trouver($familleDiscipleId)))->resolve()
         );
     }
 
+    public function candidats(Request $request, string $familleDiscipleId): JsonResponse
+    {
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
+
+        $recherche = $request->query('q');
+
+        return response()->json([
+            'data' => $this->familles
+                ->candidats($familleDiscipleId, is_string($recherche) ? $recherche : null)
+                ->map(fn ($personne) => [
+                    'idPersonne' => $personne->id_personne,
+                    'prenom' => $personne->prenom,
+                    'nom' => $personne->nom,
+                    'postnom' => $personne->postnom,
+                    'telephone' => $personne->telephone,
+                ])
+                ->values()
+                ->all(),
+        ]);
+    }
+
     public function storeMembre(StoreCompositionFamilleDiscipleRequest $request, string $familleDiscipleId): JsonResponse
     {
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
         $composition = $this->familles->admettre($familleDiscipleId, $request->validated());
 
         return response()->json(
@@ -63,6 +88,7 @@ class FamilleDiscipleController extends Controller
         string $familleDiscipleId,
         string $compositionId,
     ): JsonResponse {
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
         $composition = $this->familles->modifierComposition(
             $familleDiscipleId,
             $compositionId,
@@ -72,8 +98,9 @@ class FamilleDiscipleController extends Controller
         return response()->json((new CompositionFamilleDiscipleResource($composition))->resolve());
     }
 
-    public function destroyMembre(string $familleDiscipleId, string $compositionId): Response
+    public function destroyMembre(Request $request, string $familleDiscipleId, string $compositionId): Response
     {
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
         $this->familles->retirerComposition($familleDiscipleId, $compositionId);
 
         return response()->noContent();
@@ -82,5 +109,18 @@ class FamilleDiscipleController extends Controller
     public function showPourPersonne(string $personneId): JsonResponse
     {
         return response()->json($this->familles->pourPersonne($personneId));
+    }
+
+    public function showPourResponsable(string $personneId): JsonResponse
+    {
+        return response()->json($this->familles->pourResponsable($personneId));
+    }
+
+    public function update(UpdateFamilleDiscipleRequest $request, string $familleDiscipleId): JsonResponse
+    {
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
+        $famille = $this->familles->modifier($familleDiscipleId, $request->validated());
+
+        return response()->json((new FamilleDiscipleResource($famille))->resolve());
     }
 }

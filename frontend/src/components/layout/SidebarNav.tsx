@@ -1,10 +1,12 @@
 import { useId, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { ChevronDown, Heart, Layers } from 'lucide-react'
+import { ChevronDown, Heart, Layers, UsersRound } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/cn'
 import { canSeeAllUnits, canSeePilotageDge, hasEffectivePermission, isPastoralRole } from '@/features/auth/orgRoles'
 import { applicationPageFromPath, useApplicationPageAccess } from '@/features/auth/applicationPageAccess'
 import { PERMISSIONS } from '@/lib/permissions'
+import { ROLE_CODES } from '@/lib/roleCodes'
 import type { ApplicationPageId } from '@/features/auth/unitPageAccess'
 import { useCurrentUser, useSessionProfil } from '@/stores/authStore'
 import { useAccessScope } from '@/features/auth/accessScope'
@@ -14,6 +16,7 @@ import { canAccessDepartementUnit } from '@/features/departements/roles'
 import { useFamilles, useFamillesByIds } from '@/features/familles/hooks'
 import { canAccessFamilleUnit } from '@/features/familles/roles'
 import { usePersonneAffectations, usePersonneFamilles } from '@/features/personnes/hooks'
+import { listFamillesDiscipleResponsable, listFamillesDisciples } from '@/features/familles-disciples/api'
 import { isNavGroup, navigation, type NavItem } from '@/routes/navigation'
 
 type SidebarNavProps = {
@@ -75,6 +78,7 @@ function isChildActive(pathname: string, item: NavItem) {
 function groupIdFromPath(pathname: string): string | null {
   if (pathname === '/departements' || pathname.startsWith('/departements/')) return 'departements'
   if (pathname === '/familles' || pathname.startsWith('/familles/')) return 'familles'
+  if (pathname === '/familles-disciples' || pathname.startsWith('/familles-disciples/')) return 'familles-disciples'
   if (
     pathname.startsWith('/comptes') ||
     pathname.startsWith('/roles') ||
@@ -428,6 +432,191 @@ function FamillesNav({
   )
 }
 
+function FamillesDisciplesNav({
+  onNavigate,
+  collapsed,
+  open,
+  onToggle,
+}: {
+  onNavigate?: () => void
+  collapsed?: boolean
+  open: boolean
+  onToggle: (id: string) => void
+}) {
+  const user = useCurrentUser()
+  const userPermissions = user?.permissions ?? []
+  const sessionPermissions =
+    (useSessionProfil() as { permissions?: string[] } | null)?.permissions ?? []
+  const permissions = userPermissions.length > 0 ? userPermissions : sessionPermissions
+  const pastoralRole = isPastoralRole(user)
+  const hasPermission = (code: string) => hasEffectivePermission(user, code, permissions)
+  const canManageAll =
+    hasPermission(PERMISSIONS.DISCIPLES_UPDATE) ||
+    hasPermission(PERMISSIONS.DISCIPLES_CREATE)
+  const peutLireDisciplines = hasPermission(PERMISSIONS.DISCIPLES_READ)
+  const rolesSupervisionDisciple: string[] = [
+    ROLE_CODES.PASTEUR,
+    ROLE_CODES.CONSEIL_PASTORAL,
+    ROLE_CODES.ADMIN_FONCTIONNEL,
+    ROLE_CODES.MEMBRE_DGE,
+  ]
+  const estSupervisionDisciple = user?.roles.some((role) =>
+    rolesSupervisionDisciple.includes(role.code),
+  ) ?? false
+  const canSeeCatalog = !pastoralRole && peutLireDisciplines && canManageAll
+
+  // Récupérer la famille dont l'utilisateur est responsable
+  const responsableFamilleQuery = useQuery({
+    queryKey: ['famille-disciple-responsable', user?.personne.idPersonne],
+    queryFn: () => listFamillesDiscipleResponsable(user?.personne.idPersonne ?? ''),
+    enabled:
+      Boolean(user?.personne.idPersonne) &&
+      !pastoralRole &&
+      peutLireDisciplines &&
+      !estSupervisionDisciple,
+    staleTime: 30_000,
+  })
+
+  // Récupérer toutes les familles si l'utilisateur peut tout voir
+  const allFamiliesQuery = useQuery({
+    queryKey: ['familles-disciples'],
+    queryFn: listFamillesDisciples,
+    enabled: canSeeCatalog,
+    staleTime: 30_000,
+  })
+
+  const responsableFamilles = responsableFamilleQuery.data ?? []
+  const userFamilyIds = responsableFamilles.map((famille) => famille.idFamilleDisciple)
+  const allFamilies = (allFamiliesQuery.data?.data ?? []).filter((f) => f.statut === 'actif')
+
+  // Pendant la résolution de la famille responsable, ne pas afficher le catalogue générique.
+  if (
+    !pastoralRole &&
+    !estSupervisionDisciple &&
+    peutLireDisciplines &&
+    responsableFamilleQuery.isLoading
+  ) {
+    return null
+  }
+
+  // Construire les liens vers les familles
+  const familleLinks: NavItem[] = []
+  if (canSeeCatalog) {
+    // L'utilisateur peut voir toutes les familles
+    allFamilies.forEach((famille) => {
+      familleLinks.push({
+        to: `/familles-disciples/${famille.idFamilleDisciple}`,
+        label: famille.nom,
+        icon: UsersRound,
+      })
+    })
+  } else if (userFamilyIds.length > 0) {
+    // L'utilisateur est responsable de familles spécifiques
+    responsableFamilles.forEach((famille) => {
+      familleLinks.push({
+        to: `/familles-disciples/${famille.idFamilleDisciple}`,
+        label: famille.nomFamilleDisciple,
+        icon: UsersRound,
+      })
+    })
+  }
+
+  const loadingFamilies = canSeeCatalog
+    ? allFamiliesQuery.isLoading
+    : responsableFamilleQuery.isLoading
+
+  const canOpenPage = hasPermission(PERMISSIONS.DISCIPLES_READ) || familleLinks.length > 0
+  if (!canOpenPage) return null
+
+  // Un responsable de famille (hors rôles de supervision) ne voit que ses familles.
+  const estResponsableUnique = !pastoralRole && !estSupervisionDisciple && responsableFamilles.length > 0
+  if (estResponsableUnique) {
+    return (
+      <>
+        {responsableFamilles.map((famille) => (
+          <NavItemLink
+            key={famille.idFamilleDisciple}
+            item={{
+              to: `/familles-disciples/${famille.idFamilleDisciple}`,
+              label: famille.nomFamilleDisciple,
+              icon: UsersRound,
+            }}
+            onNavigate={onNavigate}
+            collapsed={collapsed}
+          />
+        ))}
+      </>
+    )
+  }
+
+  const parentTarget = '/familles-disciples'
+  const parentItem: NavItem = {
+    to: parentTarget,
+    label: 'Familles des Disciples',
+    icon: UsersRound,
+  }
+  const panelId = 'familles-disciples-nav-list'
+
+  if (collapsed) {
+    return (
+      <>
+        <NavItemLink item={parentItem} onNavigate={onNavigate} collapsed />
+        {familleLinks.map((item) => (
+          <NavItemLink key={item.to} item={item} onNavigate={onNavigate} collapsed />
+        ))}
+      </>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-0.5">
+        <NavLink
+          to={parentItem.to}
+          onClick={onNavigate}
+          className={({ isActive }) => cn(linkClassName(isActive), 'min-w-0 flex-1')}
+        >
+          <UsersRound className="size-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">Familles des Disciples</span>
+        </NavLink>
+        {(familleLinks.length > 0 || loadingFamilies) && (
+          <button
+            type="button"
+            aria-label={open ? 'Masquer les familles créées' : 'Afficher les familles créées'}
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => onToggle('familles-disciples')}
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/8 hover:text-white"
+          >
+            <ChevronDown
+              className={cn(
+                'size-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                open && 'rotate-180',
+              )}
+              aria-hidden="true"
+            />
+          </button>
+        )}
+      </div>
+      <div
+        id={panelId}
+        className="nav-accordion"
+        data-open={open}
+        aria-hidden={!open}
+        inert={!open || undefined}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-col gap-0.5">
+            {familleLinks.map((item) => (
+              <NavItemLink key={item.to} item={item} onNavigate={onNavigate} nested />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
   const location = useLocation()
   const user = useCurrentUser()
@@ -494,6 +683,18 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
               canAccessList={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles')}
               canAccessSuivi={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-suivi')}
               canAccessReports={hasPermission(PERMISSIONS.FAMILLES_READ) && applicationPageAccess.canView('familles-rapports')}
+            />
+          )
+        }
+
+        if (isNavGroup(entry) && entry.id === 'familles-disciples') {
+          return (
+            <FamillesDisciplesNav
+              key={entry.id}
+              onNavigate={onNavigate}
+              collapsed={collapsed}
+              open={openGroupId === entry.id}
+              onToggle={toggleGroup}
             />
           )
         }

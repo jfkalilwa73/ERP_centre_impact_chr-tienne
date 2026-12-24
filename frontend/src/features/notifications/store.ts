@@ -21,6 +21,7 @@ export type DemandeSuperviseur = {
   dateTraitement?: string
   luAdmin: boolean
   luDemandeur: boolean
+  masquePar?: string[]
 }
 
 const listeners = new Set<() => void>()
@@ -93,6 +94,7 @@ export function createDemandeCompte(input: {
     dateCreation: new Date().toISOString(),
     luAdmin: false,
     luDemandeur: false,
+    masquePar: [],
   }
   demandes = [created, ...demandes]
   emit()
@@ -147,17 +149,52 @@ export function unreadDemandesCount(input: { isAdmin: boolean; idPersonne?: stri
       Boolean(input.idPersonne) &&
       demande.idDemandeur === input.idPersonne &&
       demande.statut !== 'en_attente' &&
-      !demande.luDemandeur
+      !demande.luDemandeur &&
+      !demande.masquePar?.includes(input.idPersonne)
     )
   }).length
 }
 
-export function deleteDemande(id: string) {
+export function deleteDemande(id: string, idPersonne: string) {
   const found = demandes.find((demande) => demande.id === id)
-  if (!found || found.statut === 'en_attente') return false
-  demandes = demandes.filter((demande) => demande.id !== id)
+  if (!found || found.statut === 'en_attente' || !idPersonne) return false
+  found.masquePar = [...new Set([...(found.masquePar ?? []), idPersonne])]
   emit()
   return true
+}
+
+export function appliquerEtatDemandes(
+  idPersonne: string,
+  estAdmin: boolean,
+  lus: Set<string>,
+  masques: Set<string>,
+) {
+  let changed = false
+  demandes.forEach((demande) => {
+    const cle = `d:${demande.id}`
+    if (lus.has(cle)) {
+      if (estAdmin && !demande.luAdmin) {
+        demande.luAdmin = true
+        changed = true
+      }
+      if (demande.idDemandeur === idPersonne && !demande.luDemandeur) {
+        demande.luDemandeur = true
+        changed = true
+      }
+    }
+    if (masques.has(cle) && !(demande.masquePar ?? []).includes(idPersonne)) {
+      demande.masquePar = [...new Set([...(demande.masquePar ?? []), idPersonne])]
+      changed = true
+    }
+  })
+  if (changed) emit()
+}
+
+export function visibleDemandesPour(idPersonne: string | undefined, isAdmin: boolean) {
+  return listDemandes().filter((demande) => {
+    if (idPersonne && demande.masquePar?.includes(idPersonne)) return false
+    return isAdmin || demande.idDemandeur === idPersonne
+  })
 }
 
 export function snapshotDemandes() {

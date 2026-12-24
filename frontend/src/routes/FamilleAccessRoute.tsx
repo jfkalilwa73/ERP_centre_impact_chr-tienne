@@ -1,7 +1,7 @@
 import { Outlet, useParams } from 'react-router-dom'
 import { ChargementCentre } from '@/components/ui/Chargement'
 import { canSeeAllUnits, isPastoralRole } from '@/features/auth/orgRoles'
-import { canAccessFamilleUnit } from '@/features/familles/roles'
+import { canAccessFamilleUnitAsLeader } from '@/features/familles/roles'
 import { usePersonneFamilles } from '@/features/personnes/hooks'
 import { PERMISSIONS } from '@/lib/permissions'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
@@ -27,7 +27,7 @@ export function FamilleAccessRoute() {
     (affectation) =>
       affectation.idFamille === familleId &&
       affectation.actif &&
-      canAccessFamilleUnit(affectation.fonction),
+      canAccessFamilleUnitAsLeader(affectation.fonction),
   )
 
   if (!canView && !leadsThisFamily) return <ForbiddenPage />

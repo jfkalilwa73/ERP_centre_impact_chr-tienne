@@ -102,3 +102,26 @@ export async function assignPersonneFamille(
 export async function unassignPersonneFamille(personneId: string, familleId: string): Promise<void> {
   await api.delete(`/personnes/${personneId}/familles-impact/${familleId}`)
 }
+
+export type NotePastorale = {
+  id: string
+  contenu: string
+  auteurId: number | null
+  auteurNom?: string | null
+  dateCreation?: string | null
+  dateModification?: string | null
+}
+
+export async function listNotesPastorales(personneId: string): Promise<NotePastorale[]> {
+  const { data } = await api.get<NotePastorale[]>(`/personnes/${personneId}/notes-pastorales`)
+  return data
+}
+
+export async function addNotePastorale(personneId: string, contenu: string): Promise<NotePastorale> {
+  const { data } = await api.post<NotePastorale>(`/personnes/${personneId}/notes-pastorales`, { contenu })
+  return data
+}
+
+export async function deleteNotePastorale(personneId: string, noteId: string): Promise<void> {
+  await api.delete(`/personnes/${personneId}/notes-pastorales/${noteId}`)
+}

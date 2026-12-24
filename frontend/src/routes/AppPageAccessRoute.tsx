@@ -4,6 +4,7 @@ import {
   applicationPageFromPath,
   defaultLandingPath,
 } from '@/features/auth/applicationPageAccess'
+import { useAccessScope } from '@/features/auth/accessScope'
 import { ChargementCentre } from '@/components/ui/Chargement'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { Alert } from '@/components/ui/Alert'
@@ -13,6 +14,7 @@ export function AppPageAccessRoute() {
   const location = useLocation()
   const user = useCurrentUser()
   const pageAccess = useApplicationPageAccess()
+  const scope = useAccessScope()
   const page = applicationPageFromPath(location.pathname)
 
   if (page === null) return <Outlet />
@@ -28,6 +30,14 @@ export function AppPageAccessRoute() {
   }
   if (!pageAccess.canView(page)) {
     if (page === 'accueil') {
+      if (scope.isScoped) {
+        if (scope.isLoading) {
+          return <ChargementCentre label="Vérification de votre espace…" page />
+        }
+        if (scope.isResponsableFamilleDisciple) {
+          return <Navigate to={scope.homePath} replace />
+        }
+      }
       const landingPath = defaultLandingPath(user, pageAccess.canView)
       if (landingPath) return <Navigate to={landingPath} replace />
     }

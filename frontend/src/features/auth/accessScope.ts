@@ -1,14 +1,16 @@
 import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   canAccessDepartementUnit,
   isLeadershipRole,
   isSupervisionRole,
 } from '@/features/departements/roles'
 import {
-  canAccessFamilleUnit,
+  canAccessFamilleUnitAsLeader,
   isLeadershipRole as isFamilleLeadership,
   isSupervisionRole as isFamilleSupervision,
 } from '@/features/familles/roles'
+import { listFamillesDiscipleResponsable } from '@/features/familles-disciples/api'
 import { usePersonneAffectations, usePersonneFamilles } from '@/features/personnes/hooks'
 import { hasWideAccess } from '@/lib/permissions'
 import { isPastoralRole } from './orgRoles'
@@ -22,6 +24,12 @@ export function useAccessScope() {
   const wide = isPastoralRole(user) || hasWideAccess(permissions)
   const departementsQuery = usePersonneAffectations(user?.personne.idPersonne)
   const famillesQuery = usePersonneFamilles(user?.personne.idPersonne)
+  const familleDiscipleResponsableQuery = useQuery({
+    queryKey: ['famille-disciple-responsable', user?.personne.idPersonne],
+    queryFn: () => listFamillesDiscipleResponsable(user?.personne.idPersonne ?? ''),
+    enabled: Boolean(user?.personne.idPersonne) && !wide,
+    staleTime: 30_000,
+  })
 
   const ledDepartementIds = useMemo(
     () =>
@@ -47,7 +55,7 @@ export function useAccessScope() {
   const ledFamilleIds = useMemo(
     () =>
       (famillesQuery.data ?? [])
-        .filter((affectation) => affectation.actif && canAccessFamilleUnit(affectation.fonction))
+        .filter((affectation) => affectation.actif && canAccessFamilleUnitAsLeader(affectation.fonction))
         .map((affectation) => affectation.idFamille),
     [famillesQuery.data],
   )
@@ -65,31 +73,44 @@ export function useAccessScope() {
         .map((affectation) => affectation.idFamille),
     [famillesQuery.data],
   )
+  const familleDiscipleResponsableIds = useMemo(
+    () =>
+      (familleDiscipleResponsableQuery.data ?? []).map(
+        (famille) => famille.idFamilleDisciple,
+      ),
+    [familleDiscipleResponsableQuery.data],
+  )
 
   const isSuperviseur = superviseurDepartementIds.length > 0
   const isSuperviseurFamille = superviseurFamilleIds.length > 0
+  const isResponsableFamilleDisciple = familleDiscipleResponsableIds.length > 0
   const isScoped = Boolean(user) && !wide
-  const homePath = isSuperviseur
-    ? '/departements'
-    : !isScoped && isSuperviseurFamille
-      ? '/familles'
-      : chefDepartementIds[0]
-        ? `/departements/${chefDepartementIds[0]}`
-        : ledDepartementIds[0]
-          ? `/departements/${ledDepartementIds[0]}`
-          : superviseurFamilleIds[0]
-            ? `/familles/${superviseurFamilleIds[0]}`
-            : chefFamilleIds[0]
-              ? `/familles/${chefFamilleIds[0]}`
-              : ledFamilleIds[0]
-                ? `/familles/${ledFamilleIds[0]}`
-                : '/'
+  const homePath = isResponsableFamilleDisciple
+    ? familleDiscipleResponsableIds.length === 1
+      ? `/familles-disciples/${familleDiscipleResponsableIds[0]}`
+      : '/familles-disciples'
+    : isSuperviseur
+      ? '/departements'
+      : !isScoped && isSuperviseurFamille
+        ? '/familles'
+        : chefDepartementIds[0]
+          ? `/departements/${chefDepartementIds[0]}`
+          : ledDepartementIds[0]
+            ? `/departements/${ledDepartementIds[0]}`
+            : superviseurFamilleIds[0]
+              ? `/familles/${superviseurFamilleIds[0]}`
+              : chefFamilleIds[0]
+                ? `/familles/${chefFamilleIds[0]}`
+                : ledFamilleIds[0]
+                  ? `/familles/${ledFamilleIds[0]}`
+                  : '/'
 
   return {
     isScoped,
     isSuperviseur,
     isSuperviseurFamille,
-    isLoading: Boolean(user) && (departementsQuery.isLoading || famillesQuery.isLoading),
+    isResponsableFamilleDisciple,
+    isLoading: Boolean(user) && (departementsQuery.isLoading || famillesQuery.isLoading || familleDiscipleResponsableQuery.isLoading),
     homePath,
     ledDepartementIds,
     chefDepartementIds,
@@ -97,5 +118,6 @@ export function useAccessScope() {
     ledFamilleIds,
     chefFamilleIds,
     superviseurFamilleIds,
+    familleDiscipleResponsableIds,
   }
 }

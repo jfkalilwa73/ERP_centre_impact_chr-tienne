@@ -14,7 +14,7 @@ class ProgrammationFamilleDiscipleController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $this->exigerAcces($request, 'familles.read');
+        $this->exigerAcces($request, 'disciples.read');
         $validated = $request->validate([
             'dateDebut' => ['required', 'date_format:Y-m-d'],
             'dateFin' => ['required', 'date_format:Y-m-d', 'after_or_equal:dateDebut'],
@@ -43,7 +43,7 @@ class ProgrammationFamilleDiscipleController extends Controller
 
     public function update(Request $request, string $semaineDebut): JsonResponse
     {
-        $this->exigerAcces($request, 'familles.update');
+        $this->exigerAcces($request, 'disciples.update');
         try {
             $date = CarbonImmutable::createFromFormat('!Y-m-d', $semaineDebut);
         } catch (\Throwable) {
@@ -63,6 +63,7 @@ class ProgrammationFamilleDiscipleController extends Controller
 
         if (! $validated['familleId']) {
             ProgrammationFamilleDisciple::query()->whereKey($semaineDebut)->delete();
+
             return response()->json(['data' => null]);
         }
 

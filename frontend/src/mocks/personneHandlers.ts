@@ -438,4 +438,78 @@ export const personneHandlers = [
     affectation.dateFin = new Date().toISOString()
     return new HttpResponse(null, { status: 204 })
   }),
+
+  http.get(apiUrl('personnes/:personneId/notes-pastorales'), async ({ params, request }) => {
+    await delay(150)
+
+    const result = authenticate(request.headers.get('Authorization'))
+    if (!result.authenticated) return unauthenticated('GET /personnes/:id/notes-pastorales', result.reason)
+    if (!requirePermission(result.account, PERMISSIONS.PASTORALE_NOTES)) return forbidden()
+
+    const personne = mockDb.personnes.find((candidate) => candidate.idPersonne === params.personneId)
+    if (!personne) return errorResponse(404, 'NOT_FOUND', 'Personne introuvable.')
+
+    return HttpResponse.json(notesPastorales.get(String(params.personneId)) ?? [], { status: 200 })
+  }),
+
+  http.post(apiUrl('personnes/:personneId/notes-pastorales'), async ({ params, request }) => {
+    await delay(200)
+
+    const result = authenticate(request.headers.get('Authorization'))
+    if (!result.authenticated) return unauthenticated('POST /personnes/:id/notes-pastorales', result.reason)
+    if (!requirePermission(result.account, PERMISSIONS.PASTORALE_NOTES)) return forbidden()
+
+    const personne = mockDb.personnes.find((candidate) => candidate.idPersonne === params.personneId)
+    if (!personne) return errorResponse(404, 'NOT_FOUND', 'Personne introuvable.')
+
+    const payload = (await request.json()) as { contenu?: string }
+    const contenu = payload.contenu?.trim()
+    if (!contenu) {
+      return errorResponse(422, 'VALIDATION_ERROR', 'Données non conformes.', [
+        { field: 'contenu', rule: 'required' },
+      ])
+    }
+
+    const now = new Date().toISOString()
+    const note = {
+      id: crypto.randomUUID(),
+      contenu,
+      auteurId: null,
+      auteurNom: [
+        result.account.utilisateur.personne?.prenom,
+        result.account.utilisateur.personne?.nom,
+      ].filter(Boolean).join(' ') || result.account.utilisateur.compte.email,
+      dateCreation: now,
+      dateModification: now,
+    }
+    const notes = notesPastorales.get(String(params.personneId)) ?? []
+    notes.unshift(note)
+    notesPastorales.set(String(params.personneId), notes)
+
+    return HttpResponse.json(note, { status: 201 })
+  }),
+
+  http.delete(apiUrl('personnes/:personneId/notes-pastorales/:noteId'), async ({ params, request }) => {
+    await delay(150)
+
+    const result = authenticate(request.headers.get('Authorization'))
+    if (!result.authenticated) return unauthenticated('DELETE /personnes/:id/notes-pastorales/:id', result.reason)
+    if (!requirePermission(result.account, PERMISSIONS.PASTORALE_NOTES)) return forbidden()
+
+    const notes = notesPastorales.get(String(params.personneId)) ?? []
+    const index = notes.findIndex((note) => note.id === params.noteId)
+    if (index === -1) return errorResponse(404, 'NOT_FOUND', 'Note introuvable.')
+
+    notes.splice(index, 1)
+    return new HttpResponse(null, { status: 204 })
+  }),
 ]
+
+const notesPastorales = new Map<string, {
+  id: string
+  contenu: string
+  auteurId: number | null
+  auteurNom?: string | null
+  dateCreation?: string | null
+  dateModification?: string | null
+}[]>()

@@ -63,6 +63,10 @@ import {
   subscribeDemandes,
   type DemandeSuperviseur,
 } from '@/features/notifications/store'
+import {
+  reappliquerEtatNotifications,
+  startEtatNotifications,
+} from '@/features/notifications/etatSync'
 import type { Activite } from '@/features/departements/activites'
 import type { CreneauBenevole, FicheEquipe } from '@/features/departements/equipe'
 
@@ -281,6 +285,7 @@ let activeId = 0
 let appliedRevision = ''
 let applyingRemote = false
 let canWrite = true
+let ecritureInterdite = false
 let timer: ReturnType<typeof setTimeout> | undefined
 let flushEnCours: Promise<boolean> | undefined
 
@@ -301,6 +306,7 @@ export function startPilotageSync(userId: string) {
   const id = ++activeId
   activeUserId = userId
   canWrite = false
+  ecritureInterdite = false
   publierEtatPilotage({ state: 'loading' })
   viderPilotageLocal()
   appliedRevision = revision()
@@ -325,6 +331,7 @@ export function startPilotageSync(userId: string) {
     subscribeCirculations(schedule),
     subscribeDemandes(schedule),
   ]
+  const arreterEtatNotifications = startEtatNotifications()
 
   const onFocus = () => {
     void pull(id)
@@ -342,6 +349,7 @@ export function startPilotageSync(userId: string) {
     }
     if (timer) clearTimeout(timer)
     stops.forEach((stop) => stop())
+    arreterEtatNotifications()
     window.removeEventListener('focus', onFocus)
   }
 }
@@ -376,6 +384,7 @@ async function pull(id: number) {
   applyingRemote = true
   try {
     applyPilotage(snapshotAAppliquer)
+    reappliquerEtatNotifications()
     appliedRevision = revision()
   } catch (error) {
     canWrite = false
@@ -384,9 +393,11 @@ async function pull(id: number) {
   } finally {
     applyingRemote = false
   }
-  canWrite = true
-  publierEtatPilotage({ state: modificationsEnAttente ? 'saving' : 'synced' })
-  if (modificationsEnAttente) scheduleMissed(id)
+  canWrite = !ecritureInterdite
+  publierEtatPilotage({
+    state: modificationsEnAttente && !ecritureInterdite ? 'saving' : 'synced',
+  })
+  if (modificationsEnAttente && !ecritureInterdite) scheduleMissed(id)
 }
 
 function scheduleMissed(id: number) {
@@ -408,7 +419,13 @@ async function flush(id: number): Promise<boolean> {
         await ecrirePilotage(dumpPilotage())
       } catch (error) {
         if (activeId !== id) return false
-        if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
+        if (error instanceof ApiError && error.status === 403) {
+          canWrite = false
+          ecritureInterdite = true
+          publierEtatPilotage({ state: 'synced' })
+          return false
+        }
+        if (error instanceof ApiError && (error.status === 401)) {
           canWrite = false
         }
         publierEtatPilotage({ state: 'error', message: messageErreurPilotage(error) })

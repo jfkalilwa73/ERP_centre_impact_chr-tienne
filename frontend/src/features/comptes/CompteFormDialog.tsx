@@ -9,10 +9,16 @@ import { FormField } from '@/components/ui/FormField'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { useDepartements } from '@/features/departements/hooks'
+import {
+  useFamillesDiscipleResponsable,
+  useFamillesDisciples,
+  usePersonneFamillesDisciples,
+} from '@/features/familles-disciples/hooks'
 import { usePersonneAffectations } from '@/features/personnes/hooks'
 import { errorId } from '@/lib/form'
+import { PERMISSIONS } from '@/lib/permissions'
 import { canonicalRoleCode, ROLE_CODES } from '@/lib/roleCodes'
-import { useCurrentUser } from '@/stores/authStore'
+import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import type { Compte, Personne, Role } from '@/types'
 import { useCompteRoles } from './hooks'
 import { compteSchema, emptyCompteForm, type CompteFormValues } from './schema'
@@ -50,9 +56,12 @@ export function CompteFormDialog({
   const assignedQuery = useCompteRoles(open && isEditing ? compte?.idCompte : undefined)
   const chefRoleId = roles.find((role) => canonicalRoleCode(role) === ROLE_CODES.CHEF_DEPARTEMENT)?.idRole
   const superviseurRoleId = roles.find((role) => canonicalRoleCode(role) === ROLE_CODES.SUPERVISEUR)?.idRole
+  const responsableDisciplesRoleId = roles.find(
+    (role) => canonicalRoleCode(role) === ROLE_CODES.RESPONSABLE_DISCIPLES,
+  )?.idRole
   const scopedRoleIds = useMemo(
-    () => ({ chefDepartement: chefRoleId, superviseur: superviseurRoleId }),
-    [chefRoleId, superviseurRoleId],
+    () => ({ chefDepartement: chefRoleId, superviseur: superviseurRoleId, responsableDisciples: responsableDisciplesRoleId }),
+    [chefRoleId, superviseurRoleId, responsableDisciplesRoleId],
   )
   const resolver = useMemo(
     () => zodResolver(compteSchema(isEditing, scopedRoleIds)),
@@ -75,14 +84,31 @@ export function CompteFormDialog({
   const affectationsQuery = usePersonneAffectations(open ? targetPersonId : undefined)
   const wantsChefRole = Boolean(chefRoleId && idRoles.includes(chefRoleId))
   const wantsSuperviseurRole = Boolean(superviseurRoleId && idRoles.includes(superviseurRoleId))
+  const wantsResponsableDisciples = Boolean(
+    responsableDisciplesRoleId && idRoles.includes(responsableDisciplesRoleId),
+  )
+  const canReadDisciples = useHasPermission(PERMISSIONS.DISCIPLES_READ)
   const departementsQuery = useDepartements(
     { page: 1, limit: 100 },
     open && (wantsChefRole || wantsSuperviseurRole),
   )
+  const famillesDisciplesQuery = useFamillesDisciples(open && wantsResponsableDisciples && canReadDisciples)
+  const affectationsDisciplesQuery = usePersonneFamillesDisciples(
+    open ? targetPersonId : undefined,
+    open && wantsResponsableDisciples && canReadDisciples,
+  )
+  const famillesResponsableQuery = useFamillesDiscipleResponsable(
+    open ? targetPersonId : undefined,
+    open && canReadDisciples,
+  )
   const createPersonneInitialisee = useRef<string | null>(null)
   const roleDepartments = watch('roleDepartments')
+  const famillesDisciples = watch('famillesDisciples') ?? []
   const departementsChef = roleDepartments?.chefDepartement ?? []
   const departementsSuperviseur = roleDepartments?.superviseur ?? []
+  const famillesDisciplesDisponibles = (famillesDisciplesQuery.data?.data ?? []).filter(
+    (famille) => famille.statut === 'actif',
+  )
   const departementsDisponibles = (departementsQuery.data?.data ?? []).filter((departement) => departement.actif)
 
   useEffect(() => {
@@ -96,8 +122,16 @@ export function CompteFormDialog({
   }, [isEditing, open, reset])
 
   useEffect(() => {
-    if (!open || !compte) return
-    if (assignedQuery.isLoading || affectationsQuery.isLoading) return
+    if (
+      !open ||
+      !compte ||
+      assignedQuery.isLoading ||
+      affectationsQuery.isLoading ||
+      affectationsDisciplesQuery.isLoading ||
+      famillesResponsableQuery.isLoading
+    ) {
+      return
+    }
     const idRolesActifs = (assignedQuery.data ?? [])
       .filter((affectation) => affectation.actif)
       .map((affectation) => affectation.idRole)
@@ -122,10 +156,22 @@ export function CompteFormDialog({
           )
           .map((affectation) => affectation.idDepartement),
       },
+      famillesDisciples: [
+        ...new Set([
+          ...(affectationsDisciplesQuery.data ?? [])
+            .filter((affectation) => affectation.actif)
+            .map((affectation) => affectation.idFamilleDisciple),
+          ...(famillesResponsableQuery.data ?? []).map((famille) => famille.idFamilleDisciple),
+        ]),
+      ],
     })
   }, [
     affectationsQuery.data,
     affectationsQuery.isLoading,
+    affectationsDisciplesQuery.data,
+    affectationsDisciplesQuery.isLoading,
+    famillesResponsableQuery.data,
+    famillesResponsableQuery.isLoading,
     assignedQuery.data,
     assignedQuery.isLoading,
     compte,
@@ -156,6 +202,37 @@ export function CompteFormDialog({
     )
   }, [affectationsQuery.data, affectationsQuery.isLoading, isEditing, open, setValue, targetPersonId])
 
+  const initialisedDisciplesScope = useRef<string | null>(null)
+  useEffect(() => {
+    if (!open) {
+      initialisedDisciplesScope.current = null
+      return
+    }
+    if (!wantsResponsableDisciples || !targetPersonId || affectationsDisciplesQuery.isLoading || famillesResponsableQuery.isLoading) return
+    const cle = `${targetPersonId}:${isEditing ? 'edition' : 'creation'}`
+    if (initialisedDisciplesScope.current === cle) return
+    initialisedDisciplesScope.current = cle
+    const idsAffectations = (affectationsDisciplesQuery.data ?? [])
+      .filter((affectation) => affectation.actif)
+      .map((affectation) => affectation.idFamilleDisciple)
+    const idsResponsable = (famillesResponsableQuery.data ?? []).map(
+      (famille) => famille.idFamilleDisciple,
+    )
+    setValue('famillesDisciples', [...new Set([...idsAffectations, ...idsResponsable])], {
+      shouldValidate: true,
+    })
+  }, [
+    affectationsDisciplesQuery.data,
+    affectationsDisciplesQuery.isLoading,
+    famillesResponsableQuery.data,
+    famillesResponsableQuery.isLoading,
+    isEditing,
+    open,
+    setValue,
+    targetPersonId,
+    wantsResponsableDisciples,
+  ])
+
   const toggleRole = (idRole: string, checked: boolean) => {
     const next = checked ? [...idRoles, idRole] : idRoles.filter((id) => id !== idRole)
     setValue('idRoles', next, { shouldDirty: true, shouldValidate: true })
@@ -167,6 +244,13 @@ export function CompteFormDialog({
       ? selected.filter((id) => id !== departmentId)
       : [...selected, departmentId]
     setValue(`roleDepartments.${kind}`, next, { shouldDirty: true, shouldValidate: true })
+  }
+
+  const toggleFamilleDisciple = (familleDiscipleId: string) => {
+    const next = famillesDisciples.includes(familleDiscipleId)
+      ? famillesDisciples.filter((id) => id !== familleDiscipleId)
+      : [...famillesDisciples, familleDiscipleId]
+    setValue('famillesDisciples', next, { shouldDirty: true, shouldValidate: true })
   }
 
   const rolesActifs = [...roles]
@@ -408,6 +492,63 @@ export function CompteFormDialog({
               )}
               {errors.roleDepartments?.superviseur?.message && (
                 <p role="alert" className="text-sm text-red-600">{errors.roleDepartments.superviseur.message}</p>
+              )}
+            </section>
+          )}
+
+          {wantsResponsableDisciples && (
+            <section className="flex flex-col gap-3 rounded-lg border border-brand-200 bg-brand-50/40 p-4">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Familles des disciples à gérer</h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Sélection obligatoire : cochez les familles des disciples confiées à ce responsable.
+                </p>
+              </div>
+
+              {!canReadDisciples && (
+                <Alert variant="error" title="Droits insuffisants">
+                  Vous n’avez pas le droit de consulter les familles des disciples.
+                </Alert>
+              )}
+              {canReadDisciples && famillesDisciplesQuery.isLoading && (
+                <ChargementCentre label="Chargement des familles des disciples…" compact />
+              )}
+              {canReadDisciples && famillesDisciplesQuery.isError && (
+                <Alert variant="error" title="Familles des disciples indisponibles">
+                  {famillesDisciplesQuery.error.message}
+                </Alert>
+              )}
+              {canReadDisciples &&
+                famillesDisciplesQuery.isSuccess &&
+                famillesDisciplesDisponibles.length === 0 && (
+                  <p className="text-sm text-slate-600">Aucune famille des disciples active.</p>
+                )}
+
+              {famillesDisciplesDisponibles.map((famille) => (
+                <label
+                  key={`famille-disciple-${famille.idFamilleDisciple}`}
+                  className="flex items-start gap-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={famillesDisciples.includes(famille.idFamilleDisciple)}
+                    onChange={() => toggleFamilleDisciple(famille.idFamilleDisciple)}
+                    className="mt-0.5 size-4 rounded border-slate-300 text-brand-600"
+                    aria-label={`${famille.nom} — Responsable des disciples`}
+                  />
+                  <span className="font-medium text-slate-900">{famille.nom}</span>
+                </label>
+              ))}
+              {affectationsDisciplesQuery.isLoading && (
+                <ChargementCentre label="Chargement des affectations actuelles…" compact />
+              )}
+              {affectationsDisciplesQuery.isError && (
+                <Alert variant="error" title="Affectations indisponibles">
+                  {affectationsDisciplesQuery.error.message}
+                </Alert>
+              )}
+              {errors.famillesDisciples?.message && (
+                <p role="alert" className="text-sm text-red-600">{errors.famillesDisciples.message}</p>
               )}
             </section>
           )}

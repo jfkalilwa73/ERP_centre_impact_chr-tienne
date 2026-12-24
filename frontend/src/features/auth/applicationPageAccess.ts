@@ -52,7 +52,7 @@ export function defaultLandingPath(
     page?: ApplicationPageId
   }[] = [
     { path: '/personnes', permission: can(PERMISSIONS.MEMBRES_READ), page: 'personnes' },
-    { path: '/familles-disciples', permission: can(PERMISSIONS.FAMILLES_READ) },
+    { path: '/familles-disciples', permission: can(PERMISSIONS.DISCIPLES_READ) },
     {
       path: '/departements',
       permission: can(PERMISSIONS.DEPARTEMENTS_READ) || can(PERMISSIONS.ROLES_MANAGE),
