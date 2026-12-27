@@ -21,6 +21,7 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
+    allowedHosts: ['localhost', '127.0.0.1', 'icc-erp-icc-erp-akypi4-54d8f5-185-164-111-168.sslip.io'],
     headers: {
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
