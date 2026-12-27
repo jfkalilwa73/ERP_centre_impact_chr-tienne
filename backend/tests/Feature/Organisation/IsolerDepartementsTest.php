@@ -58,6 +58,15 @@ class IsolerDepartementsTest extends TestCase
         $this->getJson("/api/v1/departements/{$deptB->id_departement}")->assertOk();
     }
 
+    public function test_sans_permission_de_catalogue_la_liste_est_refusee(): void
+    {
+        $this->deuxDepartements();
+        $user = $this->compteAvecPermission('budget.read');
+        $this->seConnecter($user);
+
+        $this->getJson('/api/v1/departements')->assertForbidden();
+    }
+
     public function test_familles_read_ne_ouvre_pas_un_acces_large(): void
     {
         [$deptA] = $this->deuxDepartements();

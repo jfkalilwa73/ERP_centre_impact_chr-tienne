@@ -126,6 +126,8 @@ class DurcissementSecuriteTest extends TestCase
         $autre = User::factory()->create();
         $this->accorderDroits($auteur, 'pastorale.notes');
         $this->accorderDroits($autre, 'pastorale.notes');
+        $this->accorderRolePastoral($auteur);
+        $this->accorderRolePastoral($autre);
         $personne = Personne::query()->create([
             'id_personne' => (string) Str::uuid(),
             'nom' => 'Kabila',

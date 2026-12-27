@@ -99,7 +99,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('/sites/{siteId}', [SiteController::class, 'destroy'])->middleware(['permission:sites.delete', 'page:sites']);
         Route::post('/sites', [SiteController::class, 'store'])->middleware(['permission:sites.create', 'page:sites']);
 
-        Route::get('/departements', [DepartementController::class, 'index'])->middleware('page:departements,departements-suivi,departements-rapports');
+        Route::get('/departements', [DepartementController::class, 'index'])->middleware(['permission:departements.read,membres.read,familles.read,disciples.read,comptes.read,roles.read,roles.manage,audit.read,systeme.manage', 'page:departements,departements-suivi,departements-rapports']);
         Route::get('/departements/{departementId}', [DepartementController::class, 'show']);
         Route::patch('/departements/{departementId}', [DepartementController::class, 'update'])->middleware('permission:departements.update');
         Route::delete('/departements/{departementId}', [DepartementController::class, 'destroy'])->middleware('permission:departements.delete');

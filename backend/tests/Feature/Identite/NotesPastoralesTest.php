@@ -43,6 +43,7 @@ class NotesPastoralesTest extends TestCase
     {
         $user = User::factory()->create(['name' => 'Pasteur Test']);
         $this->accorder($user, 'pastorale.notes');
+        $this->accorderRolePastoral($user);
         $this->seConnecter($user);
         $personneId = $this->creerPersonne();
 
@@ -69,6 +70,7 @@ class NotesPastoralesTest extends TestCase
     {
         $user = User::factory()->create();
         $this->accorder($user, 'pastorale.notes');
+        $this->accorderRolePastoral($user);
         $this->seConnecter($user);
         $personneId = $this->creerPersonne();
 
@@ -86,6 +88,7 @@ class NotesPastoralesTest extends TestCase
     {
         $user = User::factory()->create();
         $this->accorder($user, 'pastorale.notes');
+        $this->accorderRolePastoral($user);
         $this->seConnecter($user);
         $personneId = $this->creerPersonne();
 
@@ -103,11 +106,27 @@ class NotesPastoralesTest extends TestCase
     {
         $user = User::factory()->create();
         $this->accorder($user, 'pastorale.notes');
+        $this->accorderRolePastoral($user);
         $this->seConnecter($user);
         $personneId = $this->creerPersonne();
 
         $this->postJson("/api/v1/personnes/{$personneId}/notes-pastorales", [])
             ->assertUnprocessable();
+    }
+
+    public function test_pastorale_notes_sans_role_pastoral_est_refuse(): void
+    {
+        $user = User::factory()->create();
+        $this->accorder($user, 'pastorale.notes');
+        $this->seConnecter($user);
+        $personneId = $this->creerPersonne();
+
+        $this->getJson("/api/v1/personnes/{$personneId}/notes-pastorales")
+            ->assertForbidden();
+
+        $this->postJson("/api/v1/personnes/{$personneId}/notes-pastorales", [
+            'contenu' => 'Note confidentielle',
+        ])->assertForbidden();
     }
 
     private function seConnecter(User $user): void

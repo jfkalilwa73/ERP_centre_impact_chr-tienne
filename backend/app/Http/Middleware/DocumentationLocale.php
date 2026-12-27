@@ -14,6 +14,10 @@ class DocumentationLocale
             abort(404);
         }
 
+        if (! $request->user()) {
+            abort(404);
+        }
+
         return $next($request);
     }
 }

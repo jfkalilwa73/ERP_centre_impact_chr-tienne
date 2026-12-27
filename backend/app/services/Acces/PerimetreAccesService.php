@@ -139,7 +139,7 @@ class PerimetreAccesService
         return false;
     }
 
-    private function aRolePastoral(User $user): bool
+    public function aRolePastoral(User $user): bool
     {
         return $user->rolesMetier()
             ->where('role_metier.actif', true)

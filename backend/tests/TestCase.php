@@ -21,11 +21,15 @@ abstract class TestCase extends BaseTestCase
             'DB_PORT' => '5432',
             'DB_DATABASE' => 'erp_eglise_test',
             'DB_USERNAME' => 'erp_user',
-            'DB_PASSWORD' => 'erp_password',
         ] as $key => $value) {
             putenv($key.'='.$value);
             $_ENV[$key] = $value;
             $_SERVER[$key] = $value;
+        }
+
+        $motDePasse = $_ENV['DB_PASSWORD'] ?? getenv('DB_PASSWORD');
+        if (! is_string($motDePasse) || $motDePasse === '') {
+            throw new \RuntimeException('DB_PASSWORD doit être défini pour les tests.');
         }
 
         putenv('DB_URL');
@@ -65,5 +69,21 @@ abstract class TestCase extends BaseTestCase
         }
 
         $user->rolesMetier()->attach($role->id_role, ['actif' => true]);
+    }
+
+    protected function accorderRolePastoral(User $user, string $code = 'PASTEUR'): void
+    {
+        $role = RoleMetier::query()->firstOrCreate(
+            ['code' => $code],
+            [
+                'id_role' => (string) Str::uuid(),
+                'nom' => $code === 'CONSEIL_PASTORAL' ? 'Conseil pastoral' : 'Pasteur',
+                'actif' => true,
+            ],
+        );
+
+        $user->rolesMetier()->syncWithoutDetaching([
+            $role->id_role => ['actif' => true],
+        ]);
     }
 }
