@@ -30,7 +30,7 @@ class StorePersonneRequest extends FormRequest
             'sexe' => ['nullable', Rule::in(['M', 'F'])],
             'telephone' => ['nullable', 'string', 'max:20'],
             'adresse' => ['nullable', 'string'],
-            'photo_url' => ['nullable', 'string', 'max:500'],
+            'photo_url' => ['nullable', 'prohibited'],
             'statut' => ['nullable', Rule::in(['actif', 'inactif', 'archive'])],
         ];
     }

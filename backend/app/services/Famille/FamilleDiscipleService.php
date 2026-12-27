@@ -27,7 +27,7 @@ class FamilleDiscipleService
                 ->where('role_metier.actif', true)
                 ->pluck('role_metier.code');
 
-            if ($roleCodes->intersect(self::ROLES_SUPERVISION)->isEmpty()) {
+            if ($roleCodes->intersect(self::ROLES_SUPERVISION)->isEmpty() && ! $this->aDroitCreation($user)) {
                 $idPersonne = $user->personne?->id_personne;
 
                 if ($idPersonne) {
@@ -76,13 +76,25 @@ class FamilleDiscipleService
             ->where('role_metier.actif', true)
             ->pluck('role_metier.code');
 
-        if ($roleCodes->intersect(self::ROLES_SUPERVISION)->isNotEmpty()) {
+        if ($roleCodes->intersect(self::ROLES_SUPERVISION)->isNotEmpty() || $this->aDroitCreation($user)) {
             return;
         }
 
         $idPersonne = $user->personne?->id_personne;
         if (! $idPersonne || ! in_array($familleId, $this->idsFamillesDiscipleResponsable($idPersonne), true)) {
             abort(403, 'Cette Famille des Disciples est hors de votre périmètre.');
+        }
+    }
+
+    public function assertAccesPourPersonne(string $personneId, ?User $user): void
+    {
+        $familles = $this->pourResponsable($personneId);
+        if ($familles === []) {
+            abort(403, 'Cette Famille des Disciples est hors de votre périmètre.');
+        }
+
+        foreach ($familles as $famille) {
+            $this->assertAcces($famille['idFamilleDisciple'], $user);
         }
     }
 
@@ -105,14 +117,13 @@ class FamilleDiscipleService
                 $query->where(function ($sousRequete) use ($like) {
                     $sousRequete->where('nom', 'ilike', $like)
                         ->orWhere('prenom', 'ilike', $like)
-                        ->orWhere('postnom', 'ilike', $like)
-                        ->orWhere('telephone', 'ilike', $like);
+                        ->orWhere('postnom', 'ilike', $like);
                 });
             })
             ->orderBy('nom')
             ->orderBy('prenom')
             ->limit(200)
-            ->get(['id_personne', 'nom', 'prenom', 'postnom', 'telephone']);
+            ->get(['id_personne', 'nom', 'prenom', 'postnom']);
     }
 
     public function creer(array $donnees): FamilleDisciple
@@ -342,5 +353,13 @@ class FamilleDiscipleService
         $famille->statut_completude = ($totalDep > 0 && $nb >= $totalDep) ? 'COMPLET' : 'INCOMPLET';
 
         return $famille;
+    }
+
+    private function aDroitCreation(User $user): bool
+    {
+        return $user->rolesMetier()
+            ->where('role_metier.actif', true)
+            ->whereHas('permissions', fn ($query) => $query->where('code', 'disciples.create')->where('actif', true))
+            ->exists();
     }
 }

@@ -59,7 +59,7 @@ class PersonneController extends Controller
                     new OA\Property(property: 'sexe', type: 'string', enum: ['M', 'F'], example: 'M', nullable: true),
                     new OA\Property(property: 'telephone', type: 'string', example: '+243819999999', nullable: true),
                     new OA\Property(property: 'adresse', type: 'string', example: 'Mont-Ngafula, Kinshasa', nullable: true),
-                    new OA\Property(property: 'photo_url', type: 'string', nullable: true),
+                    new OA\Property(property: 'photo_url', type: 'string', nullable: true, description: 'Interdit à la création. La photo passe par POST /personnes/{id}/photo.'),
                 ]
             )
         ),

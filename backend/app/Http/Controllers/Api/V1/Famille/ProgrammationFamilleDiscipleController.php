@@ -90,19 +90,20 @@ class ProgrammationFamilleDiscipleController extends Controller
     private function exigerAcces(Request $request, string $permission): void
     {
         $user = $request->user();
-        $rolesPastoraux = $user->rolesMetier()
-            ->where('role_metier.actif', true)
-            ->whereIn('role_metier.code', ['PASTEUR', 'CONSEIL_PASTORAL'])
-            ->exists();
-
         $aPermission = $user->rolesMetier()
             ->where('role_metier.actif', true)
             ->whereHas('permissions', fn ($query) => $query
                 ->where('code', $permission)
                 ->where('actif', true))
             ->exists();
+        $gestionGlobale = $user->rolesMetier()
+            ->where('role_metier.actif', true)
+            ->whereHas('permissions', fn ($query) => $query
+                ->where('code', 'disciples.create')
+                ->where('actif', true))
+            ->exists();
 
-        if (! $rolesPastoraux && ! $aPermission) {
+        if (! $aPermission || ! $gestionGlobale) {
             abort(403, 'Vous ne pouvez pas consulter ou modifier cette programmation.');
         }
     }

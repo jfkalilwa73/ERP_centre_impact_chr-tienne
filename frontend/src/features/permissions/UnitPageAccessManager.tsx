@@ -81,7 +81,7 @@ export function UnitPageAccessManager() {
 
   useEffect(() => {
     const pageIds = selectedRule?.pages ?? []
-    setPagesUnite(pageIds.filter((page): page is UnitDetailPageId => DETAIL_PAGE_IDS.has(page) && page !== 'tableau'))
+    setPagesUnite(pageIds.filter((page): page is UnitDetailPageId => DETAIL_PAGE_IDS.has(page)))
     setPagesApplication(pageIds.filter((page): page is ApplicationPageId => !DETAIL_PAGE_IDS.has(page) && page !== 'accueil'))
     setApplicationConfiguree(selectedRule?.pagesApplicationConfigurees ?? false)
   }, [selectedRule])
@@ -106,7 +106,6 @@ export function UnitPageAccessManager() {
         uniteId,
         payload: {
           pages: [
-            ...(pagesUnite.length > 0 ? ['tableau' as const] : []),
             ...pagesUnite,
             ...(applicationConfiguree ? pagesApplication : []),
           ] as UnitPageId[],
@@ -136,13 +135,6 @@ export function UnitPageAccessManager() {
           Choisissez une personne affectée à une unité, puis sélectionnez les pages de cette unité et, si besoin, les pages générales.
         </p>
       </div>
-
-      <Alert variant="warning" title="Vérification côté serveur à compléter">
-        Les règles sont enregistrées dans AOC. Le backend vérifie actuellement l’accès à la synthèse des unités; JF doit encore appliquer les règles à chaque onglet et aux API des pages générales, et limiter la lecture des règles aux personnes concernées ou aux gestionnaires habilités.
-      </Alert>
-      <Alert variant="info" title="Synthèse requise par l’API actuelle">
-        Si vous ouvrez au moins un onglet d’unité, la Synthèse reste accessible pour que l’API puisse charger la fiche. JF devra ensuite faire vérifier par le backend l’onglet réellement demandé.
-      </Alert>
 
       {pageQueryError && (
         <Alert variant="error" title="Impossible de charger les données d’accès">
@@ -265,11 +257,10 @@ export function UnitPageAccessManager() {
                       <label key={page.id} className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm text-slate-700">
                         <input
                           type="checkbox"
-                          checked={page.id === 'tableau' ? pagesUnite.length > 0 : pagesUnite.includes(page.id)}
-                          disabled={page.id === 'tableau'}
+                          checked={pagesUnite.includes(page.id)}
                           onChange={(event) => toggleUnitPage(page.id, event.target.checked)}
                         />
-                        {page.id === 'tableau' ? 'Synthèse (incluse avec les onglets)' : page.label}
+                        {page.label}
                       </label>
                     ))}
                   </div>

@@ -8,8 +8,12 @@ use App\Models\User;
 
 class AffectationRoleService
 {
-    public function attribuer(User $user, array $donnees): AffecterRoleMetier
+    public function attribuer(User $user, array $donnees, ?User $acteur = null): AffecterRoleMetier
     {
+        if ($acteur && (int) $acteur->id === (int) $user->id) {
+            abort(403, 'Vous ne pouvez pas modifier les rôles de votre propre compte.');
+        }
+
         $role = RoleMetier::query()->find($donnees['id_role']);
 
         if (! $role) {
@@ -48,8 +52,12 @@ class AffectationRoleService
             ->get();
     }
 
-    public function retirer(string $compteId, string $roleId): void
+    public function retirer(string $compteId, string $roleId, ?int $acteurId = null): void
     {
+        if ($acteurId !== null && (int) $compteId === $acteurId) {
+            abort(403, 'Vous ne pouvez pas modifier les rôles de votre propre compte.');
+        }
+
         $affectation = AffecterRoleMetier::query()->where('user_id', $compteId)->where('id_role', $roleId)->where('actif', true)->first();
         if ($affectation === null) abort(404, 'Affectation de rôle introuvable.');
         AffecterRoleMetier::query()

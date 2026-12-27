@@ -3,6 +3,7 @@
 namespace App\Services\Acces;
 
 use App\Models\AffecterDepartement;
+use App\Models\AppartenirFamille;
 use App\Models\User;
 
 class PerimetreAccesService
@@ -38,6 +39,55 @@ class PerimetreAccesService
             ->where('id_personne', $personneId)
             ->where('actif', true)
             ->pluck('id_departement')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function peutVoirFamille(User $user, string $familleId): bool
+    {
+        if ($this->estAccesLarge($user) || $this->aRolePastoral($user)) {
+            return true;
+        }
+
+        $personneId = $user->personne?->id_personne;
+        if (! $personneId) {
+            return false;
+        }
+
+        $fonctions = AppartenirFamille::query()
+            ->where('id_personne', $personneId)
+            ->where('id_famille', $familleId)
+            ->where('actif', true)
+            ->pluck('fonction');
+
+        foreach ($fonctions as $fonction) {
+            if ($this->estFonctionFamilleAutorisee($fonction)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string>|null null = toutes les familles */
+    public function idsFamillesAutorisees(User $user): ?array
+    {
+        if ($this->estAccesLarge($user) || $this->aRolePastoral($user)) {
+            return null;
+        }
+
+        $personneId = $user->personne?->id_personne;
+        if (! $personneId) {
+            return [];
+        }
+
+        return AppartenirFamille::query()
+            ->where('id_personne', $personneId)
+            ->where('actif', true)
+            ->get(['id_famille', 'fonction'])
+            ->filter(fn ($affectation) => $this->estFonctionFamilleAutorisee($affectation->fonction))
+            ->pluck('id_famille')
             ->unique()
             ->values()
             ->all();
@@ -87,6 +137,27 @@ class PerimetreAccesService
         }
 
         return false;
+    }
+
+    private function aRolePastoral(User $user): bool
+    {
+        return $user->rolesMetier()
+            ->where('role_metier.actif', true)
+            ->whereIn('role_metier.code', ['PASTEUR', 'CONSEIL_PASTORAL'])
+            ->exists();
+    }
+
+    private function estFonctionFamilleAutorisee(?string $fonction): bool
+    {
+        $valeur = mb_strtolower(trim((string) $fonction));
+
+        return $valeur !== '' && (
+            str_contains($valeur, 'superviseur')
+            || str_contains($valeur, 'responsable')
+            || str_contains($valeur, 'adjoint')
+            || $valeur === 'chef'
+            || str_contains($valeur, 'chef de')
+        );
     }
 
     private function codes(User $user): array

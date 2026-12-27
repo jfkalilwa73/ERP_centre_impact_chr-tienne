@@ -8,9 +8,16 @@ use Illuminate\Support\Str;
 
 class FamilleImpactService
 {
-    public function lister(int $page, int $limit, ?string $recherche)
+    public function lister(int $page, int $limit, ?string $recherche, ?array $idsAutorises = null)
     {
         $query = FamilleImpact::query()->orderBy('nom');
+        if (is_array($idsAutorises)) {
+            if ($idsAutorises === []) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('id_famille', $idsAutorises);
+            }
+        }
         if ($recherche) {
             $terme = '%'.$recherche.'%';
             $query->where(fn ($q) => $q->where('nom', 'ilike', $terme)->orWhere('code', 'ilike', $terme)->orWhere('description', 'ilike', $terme));

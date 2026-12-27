@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Acces\StoreRoleRequest;
 use App\Http\Resources\Acces\RoleResource;
 use App\Services\Acces\RoleService;
+use App\Services\Audit\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use App\Http\Requests\Acces\UpdateRoleRequest;
@@ -15,7 +16,8 @@ use OpenApi\Attributes as OA;
 class RoleController extends Controller
 {
     public function __construct(
-        private RoleService $roles
+        private RoleService $roles,
+        private AuditLogService $audits,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -49,14 +51,30 @@ class RoleController extends Controller
     {
         $role = $this->roles->trouver($roleId);
         $role = $this->roles->modifier($role, $request->validated());
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'ROLE_UPDATED',
+            'entite_type' => 'role',
+            'id_entite' => $role->id_role,
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new RoleResource($role))->resolve());
     }
 
-    public function destroy(string $roleId): Response
+    public function destroy(Request $request, string $roleId): Response
     {
         $role = $this->roles->trouver($roleId);
         $this->roles->supprimer($role);
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'ROLE_DELETED',
+            'entite_type' => 'role',
+            'id_entite' => $roleId,
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->noContent();
     }
@@ -90,6 +108,14 @@ class RoleController extends Controller
     public function store(StoreRoleRequest $request): JsonResponse
     {
         $role = $this->roles->creer($request->validated());
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'ROLE_CREATED',
+            'entite_type' => 'role',
+            'id_entite' => $role->id_role,
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json(
             (new RoleResource($role))->resolve(),

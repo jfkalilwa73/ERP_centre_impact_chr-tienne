@@ -39,27 +39,30 @@ class AttribuerRoleTest extends TestCase
     {
         $user = $this->seConnecter();
 
-        $this->postJson("/api/v1/acces/comptes/{$user->id}/roles", [
+        $cible = User::factory()->create();
+
+        $this->postJson("/api/v1/acces/comptes/{$cible->id}/roles", [
             'id_role' => (string) Str::uuid(),
         ])->assertNotFound();
     }
 
     public function test_attribuer_un_role_reussit(): void
     {
-        $user = $this->seConnecter();
+        $this->seConnecter();
+        $cible = User::factory()->create();
         $idRole = $this->creerRole();
 
-        $response = $this->postJson("/api/v1/acces/comptes/{$user->id}/roles", [
+        $response = $this->postJson("/api/v1/acces/comptes/{$cible->id}/roles", [
             'id_role' => $idRole,
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.user_id', $user->id)
-            ->assertJsonPath('data.id_role', $idRole)
-            ->assertJsonPath('data.actif', true);
+            ->assertJsonPath('idCompte', (string) $cible->id)
+            ->assertJsonPath('idRole', $idRole)
+            ->assertJsonPath('actif', true);
 
         $this->assertDatabaseHas('affecter_role_metier', [
-            'user_id' => $user->id,
+            'user_id' => $cible->id,
             'id_role' => $idRole,
             'actif' => true,
         ]);
@@ -67,14 +70,15 @@ class AttribuerRoleTest extends TestCase
 
     public function test_role_deja_attribue_est_refuse(): void
     {
-        $user = $this->seConnecter();
+        $this->seConnecter();
+        $cible = User::factory()->create();
         $idRole = $this->creerRole();
 
-        $this->postJson("/api/v1/acces/comptes/{$user->id}/roles", [
+        $this->postJson("/api/v1/acces/comptes/{$cible->id}/roles", [
             'id_role' => $idRole,
         ])->assertCreated();
 
-        $this->postJson("/api/v1/acces/comptes/{$user->id}/roles", [
+        $this->postJson("/api/v1/acces/comptes/{$cible->id}/roles", [
             'id_role' => $idRole,
         ])->assertStatus(409);
     }
@@ -82,6 +86,7 @@ class AttribuerRoleTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'roles.manage');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
@@ -93,11 +98,11 @@ class AttribuerRoleTest extends TestCase
 
     private function creerRole(): string
     {
-        $response = $this->postJson('/api/v1/acces/roles', [
+        $response = $this->postJson('/api/v1/roles', [
             'code' => 'RESP_ACCUEIL',
             'nom' => 'Responsable accueil',
         ])->assertCreated();
 
-        return $response->json('data.id_role');
+        return $response->json('idRole');
     }
 }

@@ -17,9 +17,11 @@ class SessionService
 
     private const DUREE_BLOCAGE_SECONDES = 60;
 
-    public function login(string $email, string $password): User
+    public function __construct(private MfaService $mfa) {}
+
+    public function login(string $email, string $password, ?string $codeTotp = null): User
     {
-        [$user, $failure] = DB::transaction(function () use ($email, $password): array {
+        [$user, $failure] = DB::transaction(function () use ($email, $password, $codeTotp): array {
             $user = User::query()
                 ->where('email', $email)
                 ->lockForUpdate()
@@ -29,28 +31,27 @@ class SessionService
                 return [null, $this->identifiantsInvalides()];
             }
 
-            if ($user->statut === 'actif' && $user->login_locked_until?->isFuture()) {
-                return [null, $this->erreurCompteBloque($user)];
-            }
-
             if (! Hash::check($password, $user->password)) {
-                if ($user->statut === 'actif') {
+                if ($user->statut === 'actif' && ! $user->login_locked_until?->isFuture()) {
                     $this->enregistrerEchec($user);
-
-                    if ($user->statut === 'suspendu') {
-                        return [null, $this->erreurCompteSuspendu()];
-                    }
-
-                    if ($user->login_locked_until?->isFuture()) {
-                        return [null, $this->erreurCompteBloque($user)];
-                    }
                 }
 
                 return [null, $this->identifiantsInvalides()];
             }
 
+            if ($user->statut === 'actif' && $user->login_locked_until?->isFuture()) {
+                return [null, $this->erreurCompteBloque($user)];
+            }
+
             if ($user->statut !== 'actif') {
                 return [null, $this->erreurCompteInaccessible($user)];
+            }
+
+            if ($this->mfa->exigee($user) && ! $this->mfa->codeValide($user, $codeTotp)) {
+                return [null, new CompteInaccessibleException(
+                    'MFA_REQUIRED',
+                    'Un code de vérification est requis pour ouvrir la session.',
+                )];
             }
 
             $user->forceFill([

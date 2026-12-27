@@ -12,7 +12,7 @@ class CreerPermissionTest extends TestCase
 
     public function test_sans_session_est_refuse(): void
     {
-        $this->postJson('/api/v1/acces/permissions', [
+        $this->postJson('/api/v1/permissions', [
             'code' => 'finances.read',
             'module' => 'finances',
             'action' => 'read',
@@ -23,7 +23,7 @@ class CreerPermissionTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/permissions', [])
+        $this->postJson('/api/v1/permissions', [])
             ->assertUnprocessable();
     }
 
@@ -31,7 +31,7 @@ class CreerPermissionTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/permissions', [
+        $this->postJson('/api/v1/permissions', [
             'code' => 'FINANCES_READ',
             'module' => 'finances',
             'action' => 'read',
@@ -42,7 +42,7 @@ class CreerPermissionTest extends TestCase
     {
         $this->seConnecter();
 
-        $response = $this->postJson('/api/v1/acces/permissions', [
+        $response = $this->postJson('/api/v1/permissions', [
             'code' => 'finances.read',
             'module' => 'finances',
             'action' => 'read',
@@ -50,12 +50,12 @@ class CreerPermissionTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.code', 'finances.read')
-            ->assertJsonPath('data.module', 'finances')
-            ->assertJsonPath('data.action', 'read')
-            ->assertJsonPath('data.actif', true);
+            ->assertJsonPath('code', 'finances.read')
+            ->assertJsonPath('module', 'finances')
+            ->assertJsonPath('action', 'read')
+            ->assertJsonPath('actif', true);
 
-        $this->assertNotEmpty($response->json('data.id_permission'));
+        $this->assertNotEmpty($response->json('idPermission'));
         $this->assertDatabaseHas('permission_metier', [
             'code' => 'finances.read',
             'module' => 'finances',
@@ -67,13 +67,13 @@ class CreerPermissionTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/permissions', [
+        $this->postJson('/api/v1/permissions', [
             'code' => 'finances.read',
             'module' => 'finances',
             'action' => 'read',
         ])->assertCreated();
 
-        $this->postJson('/api/v1/acces/permissions', [
+        $this->postJson('/api/v1/permissions', [
             'code' => 'finances.read',
             'module' => 'finances',
             'action' => 'write',
@@ -84,13 +84,13 @@ class CreerPermissionTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/permissions', [
+        $this->postJson('/api/v1/permissions', [
             'code' => 'finances.read',
             'module' => 'finances',
             'action' => 'read',
         ])->assertCreated();
 
-        $this->postJson('/api/v1/acces/permissions', [
+        $this->postJson('/api/v1/permissions', [
             'code' => 'finances.consulter',
             'module' => 'finances',
             'action' => 'read',
@@ -100,6 +100,7 @@ class CreerPermissionTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'roles.manage');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,

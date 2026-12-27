@@ -157,7 +157,7 @@ class AffectationFamilleDiscipleTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
-        $this->accorderDroits($user, 'disciples.read', 'disciples.update');
+        $this->accorderDroits($user, 'disciples.read', 'disciples.update', 'disciples.create');
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',

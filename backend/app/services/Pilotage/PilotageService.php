@@ -6,9 +6,12 @@ use App\Models\AffecterDepartement;
 use App\Models\AppartenirFamille;
 use App\Models\PilotageDocument;
 use App\Models\User;
+use App\Services\Acces\AccesPageService;
 
 class PilotageService
 {
+    public function __construct(private AccesPageService $accesPages) {}
+
     public const CLES = [
         'activites',
         'activitesFamille',
@@ -88,6 +91,8 @@ class PilotageService
             $docs = $this->filtrer($docs, $this->unites($user));
         }
 
+        $docs = $this->filtrerPagesUnite($docs, $user);
+
         $meta = PilotageDocument::query()->find('meta');
         $docs['meta'] = is_array($meta?->contenu) ? $meta->contenu : ['seeded' => false];
 
@@ -109,6 +114,8 @@ class PilotageService
         $merged = $large
             ? $this->remplacer($current, $incoming)
             : $this->fusionner($current, $incoming, $unites);
+
+        $merged = $this->conserverPagesFermees($current, $merged, $user);
 
         foreach ($merged as $cle => $contenu) {
             if (! in_array($cle, self::CLES, true)) {
@@ -289,6 +296,182 @@ class PilotageService
         );
 
         return $current;
+    }
+
+    private function filtrerPagesUnite(array $docs, User $user): array
+    {
+        foreach (['activites', 'activitesFamille'] as $cle) {
+            $docs[$cle] = $this->filtrerCartePages($this->carte($docs[$cle] ?? []), $user, ['activites', 'tableau']);
+        }
+
+        foreach (['objectifs', 'plans'] as $cle) {
+            $docs[$cle] = $this->filtrerCartePages($this->carte($docs[$cle] ?? []), $user, ['rapports']);
+        }
+
+        $budget = is_array($docs['budget'] ?? null) ? $docs['budget'] : [];
+        $docs['budget'] = [
+            'enveloppes' => $this->filtrerCartePages($this->carte($budget['enveloppes'] ?? []), $user, ['budget']),
+            'depenses' => $this->filtrerCartePages($this->carte($budget['depenses'] ?? []), $user, ['budget']),
+            'rentrees' => $this->filtrerCartePages($this->carte($budget['rentrees'] ?? []), $user, ['budget']),
+        ];
+
+        $equipe = is_array($docs['equipe'] ?? null) ? $docs['equipe'] : [];
+        $docs['equipe'] = [
+            'fiches' => $this->filtrerCartePages($this->carte($equipe['fiches'] ?? []), $user, ['membres']),
+            'creneaux' => $this->filtrerCartePages($this->carte($equipe['creneaux'] ?? []), $user, ['membres']),
+        ];
+
+        $docs['rapports'] = $this->filtrerListePages(
+            $this->liste($docs['rapports'] ?? []),
+            $user,
+            fn (array $item) => $item['idDepartementSource'] ?? null,
+            ['rapports'],
+        );
+
+        return $docs;
+    }
+
+    private function conserverPagesFermees(array $current, array $merged, User $user): array
+    {
+        foreach (['activites', 'activitesFamille'] as $cle) {
+            $merged[$cle] = $this->restaurerCarteFermee(
+                $this->carte($current[$cle] ?? []),
+                $this->carte($merged[$cle] ?? []),
+                $user,
+                ['activites', 'tableau'],
+            );
+        }
+
+        foreach (['objectifs', 'plans'] as $cle) {
+            $merged[$cle] = $this->restaurerCarteFermee(
+                $this->carte($current[$cle] ?? []),
+                $this->carte($merged[$cle] ?? []),
+                $user,
+                ['rapports'],
+            );
+        }
+
+        $budgetCourant = is_array($current['budget'] ?? null) ? $current['budget'] : [];
+        $budgetFusion = is_array($merged['budget'] ?? null) ? $merged['budget'] : [];
+        $merged['budget'] = [
+            'enveloppes' => $this->restaurerCarteFermee(
+                $this->carte($budgetCourant['enveloppes'] ?? []),
+                $this->carte($budgetFusion['enveloppes'] ?? []),
+                $user,
+                ['budget'],
+            ),
+            'depenses' => $this->restaurerCarteFermee(
+                $this->carte($budgetCourant['depenses'] ?? []),
+                $this->carte($budgetFusion['depenses'] ?? []),
+                $user,
+                ['budget'],
+            ),
+            'rentrees' => $this->restaurerCarteFermee(
+                $this->carte($budgetCourant['rentrees'] ?? []),
+                $this->carte($budgetFusion['rentrees'] ?? []),
+                $user,
+                ['budget'],
+            ),
+        ];
+
+        $equipeCourante = is_array($current['equipe'] ?? null) ? $current['equipe'] : [];
+        $equipeFusion = is_array($merged['equipe'] ?? null) ? $merged['equipe'] : [];
+        $merged['equipe'] = [
+            'fiches' => $this->restaurerCarteFermee(
+                $this->carte($equipeCourante['fiches'] ?? []),
+                $this->carte($equipeFusion['fiches'] ?? []),
+                $user,
+                ['membres'],
+            ),
+            'creneaux' => $this->restaurerCarteFermee(
+                $this->carte($equipeCourante['creneaux'] ?? []),
+                $this->carte($equipeFusion['creneaux'] ?? []),
+                $user,
+                ['membres'],
+            ),
+        ];
+
+        $merged['rapports'] = $this->restaurerListeFermee(
+            $this->liste($current['rapports'] ?? []),
+            $this->liste($merged['rapports'] ?? []),
+            $user,
+            fn (array $item) => $item['idDepartementSource'] ?? null,
+            ['rapports'],
+        );
+
+        return $merged;
+    }
+
+    private function filtrerCartePages(array $carte, User $user, array $pagesRequises): array
+    {
+        $out = [];
+        foreach ($carte as $id => $value) {
+            if ($this->accesPages->uniteAutorisePourPilotage($user, (string) $id, $pagesRequises)) {
+                $out[$id] = $value;
+            }
+        }
+
+        return $out;
+    }
+
+    private function filtrerListePages(array $liste, User $user, callable $unite, array $pagesRequises): array
+    {
+        return array_values(array_filter($liste, function ($item) use ($user, $unite, $pagesRequises) {
+            if (! is_array($item)) {
+                return false;
+            }
+            $id = $unite($item);
+            if ($id === null || $id === '') {
+                return true;
+            }
+
+            return $this->accesPages->uniteAutorisePourPilotage($user, (string) $id, $pagesRequises);
+        }));
+    }
+
+    private function restaurerCarteFermee(array $courante, array $fusion, User $user, array $pagesRequises): array
+    {
+        $ids = array_unique([...array_keys($courante), ...array_keys($fusion)]);
+        $resultat = [];
+        foreach ($ids as $id) {
+            if (! $this->accesPages->uniteAutorisePourPilotage($user, (string) $id, $pagesRequises)) {
+                if (array_key_exists($id, $courante)) {
+                    $resultat[$id] = $courante[$id];
+                }
+                continue;
+            }
+            if (array_key_exists($id, $fusion)) {
+                $resultat[$id] = $fusion[$id];
+            }
+        }
+
+        return $resultat;
+    }
+
+    private function restaurerListeFermee(array $courante, array $fusion, User $user, callable $unite, array $pagesRequises): array
+    {
+        $conserves = array_values(array_filter($courante, function ($item) use ($user, $unite, $pagesRequises) {
+            if (! is_array($item)) {
+                return false;
+            }
+            $id = $unite($item);
+
+            return $id && ! $this->accesPages->uniteAutorisePourPilotage($user, (string) $id, $pagesRequises);
+        }));
+
+        $ouverts = array_values(array_filter($fusion, function ($item) use ($user, $unite, $pagesRequises) {
+            if (! is_array($item)) {
+                return false;
+            }
+            $id = $unite($item);
+            if ($id === null || $id === '') {
+                return true;
+            }
+
+            return $this->accesPages->uniteAutorisePourPilotage($user, (string) $id, $pagesRequises);
+        }));
+
+        return array_values([...$ouverts, ...$conserves]);
     }
 
     private function filtrer(array $docs, array $ids): array

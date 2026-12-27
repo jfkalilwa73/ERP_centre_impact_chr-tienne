@@ -14,16 +14,17 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     protected $fillable = [
-        'name', 'email', 'password', 'mfa_active', 'statut', 
+        'name', 'email', 'password', 'statut',
         'derniere_connexion', 'date_desactivation'
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'mfa_secret'];
 
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'mfa_active' => 'boolean',
+        'mfa_confirmed_at' => 'datetime',
         'derniere_connexion' => 'datetime',
         'date_desactivation' => 'datetime',
         'failed_login_attempts' => 'integer',

@@ -15,10 +15,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'permission' => \App\Http\Middleware\ExigerPermission::class,
+            'page' => \App\Http\Middleware\ExigerPageApplication::class,
             'compte.actif' => \App\Http\Middleware\RefuserCompteInactif::class,
+            'documentation.locale' => \App\Http\Middleware\DocumentationLocale::class,
         ]);
 
+        $middleware->append(\App\Http\Middleware\EnTetesSecurite::class);
         $middleware->statefulApi();
+        $middleware->throttleApi('api');
 
         $middleware->redirectGuestsTo(function (Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
@@ -32,6 +36,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->respond(function ($response, \Throwable $e, Request $request) {
+            if ((! $request->is('api/*') && ! $request->expectsJson()) || $response->getStatusCode() < 500) {
+                return $response;
+            }
+
+            return response()->json(['message' => 'Une erreur interne est survenue.'], $response->getStatusCode());
+        });
 
         $exceptions->render(function (\App\Exceptions\CompteInaccessibleException $e, Request $request) {
             if (! $request->is('api/*') && ! $request->expectsJson()) {

@@ -60,7 +60,16 @@ class AffectationRoleController extends Controller
     }
     public function store(StoreAffectationRoleRequest $request, User $user): JsonResponse
     {
-        $affectation = $this->affectations->attribuer($user, $request->validated());
+        $affectation = $this->affectations->attribuer($user, $request->validated(), $request->user());
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'ROLE_ASSIGNED',
+            'entite_type' => 'compte',
+            'id_entite' => (string) $user->id,
+            'nouvelles_valeurs' => ['idRole' => $affectation->id_role],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json(
             (new AffectationRoleResource($affectation))->resolve(),
@@ -68,9 +77,19 @@ class AffectationRoleController extends Controller
         );
     }
 
-    public function destroy(string $compteId, string $roleId): Response
+    public function destroy(\Illuminate\Http\Request $request, string $compteId, string $roleId): Response
     {
-        $this->affectations->retirer($compteId, $roleId);
+        $this->affectations->retirer($compteId, $roleId, $request->user()?->id);
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'ROLE_REMOVED',
+            'entite_type' => 'compte',
+            'id_entite' => $compteId,
+            'anciennes_valeurs' => ['idRole' => $roleId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->noContent();
     }
 }

@@ -59,6 +59,15 @@ class AttribuerPermissionController extends Controller
     public function store(StoreAttribuerPermissionRequest $request, RoleMetier $role): JsonResponse
     {
         $attribution = $this->attributions->attribuer($role, $request->validated());
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERMISSION_ASSIGNED',
+            'entite_type' => 'role',
+            'id_entite' => $role->id_role,
+            'nouvelles_valeurs' => ['idPermission' => $attribution->id_permission ?? $request->validated('id_permission')],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json(
             (new PermissionResource($attribution->permission))->resolve(),
@@ -66,9 +75,19 @@ class AttribuerPermissionController extends Controller
         );
     }
 
-    public function destroy(string $roleId, string $permissionId): Response
+    public function destroy(\Illuminate\Http\Request $request, string $roleId, string $permissionId): Response
     {
         $this->attributions->retirer($roleId, $permissionId);
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERMISSION_REMOVED',
+            'entite_type' => 'role',
+            'id_entite' => $roleId,
+            'anciennes_valeurs' => ['idPermission' => $permissionId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->noContent();
     }
 }

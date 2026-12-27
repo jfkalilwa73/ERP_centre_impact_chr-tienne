@@ -20,26 +20,4 @@ export const sprint1Handlers = [
     if (refus) return refus
     return HttpResponse.json({ data: [], pagination: { page: 1, limit: 20, total: 0 } })
   }),
-
-
-  http.post(apiUrl('familles-impact/:familleId/suivi'), async ({ request }) => {
-    await delay(20)
-    const refus = await exigerSession(request, 'POST /familles-impact/:id/suivi')
-    if (refus) return refus
-    return HttpResponse.json({ affectations: [] })
-  }),
-
-  http.get(apiUrl('familles-impact/:familleId/presences'), async ({ request }) => {
-    await delay(20)
-    const refus = await exigerSession(request, 'GET /familles-impact/:id/presences')
-    if (refus) return refus
-    return HttpResponse.json({ affectations: [], presences: [] })
-  }),
-
-  http.put(apiUrl('familles-impact/:familleId/presences'), async ({ request }) => {
-    await delay(20)
-    const refus = await exigerSession(request, 'PUT /familles-impact/:id/presences')
-    if (refus) return refus
-    return HttpResponse.json({ affectations: [], presences: [] })
-  }),
 ]

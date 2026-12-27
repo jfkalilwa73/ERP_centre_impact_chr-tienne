@@ -16,9 +16,16 @@ class Phase0ScenarioSeeder extends Seeder
         $user = User::query()->firstOrNew(['email' => 'elieilunga007@gmail.com']);
         $user->name = 'Administrateur fonctionnel';
         $user->statut = 'actif';
-        $user->mfa_active = false;
+        $user->forceFill(['mfa_active' => false]);
         if (! $user->exists) {
-            $user->password = 'Secret123!';
+            $motDePasse = env('SEED_ADMIN_PASSWORD');
+            if (! is_string($motDePasse) || $motDePasse === '') {
+                throw new \RuntimeException('SEED_ADMIN_PASSWORD doit être défini pour créer le compte initial.');
+            }
+            if (strlen($motDePasse) < 8 || ! preg_match('/[A-Z]/', $motDePasse) || ! preg_match('/[a-z]/', $motDePasse) || ! preg_match('/[0-9]/', $motDePasse)) {
+                throw new \RuntimeException('SEED_ADMIN_PASSWORD doit contenir au moins 8 caractères, une majuscule, une minuscule et un chiffre.');
+            }
+            $user->password = $motDePasse;
         }
         $user->save();
 

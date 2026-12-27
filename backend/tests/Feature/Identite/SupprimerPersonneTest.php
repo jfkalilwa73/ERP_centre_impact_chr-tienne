@@ -14,7 +14,7 @@ class SupprimerPersonneTest extends TestCase
 
     public function test_sans_session_est_refuse(): void
     {
-        $this->deleteJson('/api/v1/identite/personnes/'.Str::uuid())
+        $this->deleteJson('/api/v1/personnes/'.Str::uuid())
             ->assertUnauthorized();
     }
 
@@ -22,7 +22,7 @@ class SupprimerPersonneTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->deleteJson('/api/v1/identite/personnes/'.Str::uuid())
+        $this->deleteJson('/api/v1/personnes/'.Str::uuid())
             ->assertNotFound();
     }
 
@@ -31,7 +31,7 @@ class SupprimerPersonneTest extends TestCase
         $this->seConnecter();
         $idPersonne = $this->creerPersonne();
 
-        $this->deleteJson("/api/v1/identite/personnes/{$idPersonne}")
+        $this->deleteJson("/api/v1/personnes/{$idPersonne}")
             ->assertStatus(409);
 
         $this->assertDatabaseHas('personne', [
@@ -49,7 +49,7 @@ class SupprimerPersonneTest extends TestCase
         $personne->statut = 'inactif';
         $personne->save();
 
-        $this->deleteJson("/api/v1/identite/personnes/{$idPersonne}")
+        $this->deleteJson("/api/v1/personnes/{$idPersonne}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('personne', [
@@ -60,6 +60,7 @@ class SupprimerPersonneTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'membres.create', 'membres.delete');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
@@ -71,11 +72,11 @@ class SupprimerPersonneTest extends TestCase
 
     private function creerPersonne(): string
     {
-        $response = $this->postJson('/api/v1/identite/personnes', [
+        $response = $this->postJson('/api/v1/personnes', [
             'nom' => 'Test',
             'prenom' => 'Trigger',
         ])->assertCreated();
 
-        return $response->json('data.id_personne');
+        return $response->json('data.idPersonne');
     }
 }

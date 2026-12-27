@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1\Famille;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Identite\StoreAffectationFamilleRequest;
 use App\Http\Resources\Famille\AffectationFamilleResource;
+use App\Services\Acces\AccesPageService;
+use App\Services\Acces\PerimetreAccesService;
 use App\Services\Famille\AffectationFamilleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,23 +14,38 @@ use Illuminate\Http\Response;
 
 class AffectationFamilleController extends Controller
 {
-    public function __construct(private AffectationFamilleService $affectations) {}
+    public function __construct(
+        private AffectationFamilleService $affectations,
+        private PerimetreAccesService $perimetre,
+        private AccesPageService $accesPages,
+    ) {}
 
     public function index(Request $request, string $personneId): JsonResponse
     {
-        return response()->json(AffectationFamilleResource::collection(
-            $this->affectations->lister($personneId, $request->query('actif'))
-        )->resolve());
+        $affectations = $this->affectations->lister($personneId, $request->query('actif'))
+            ->filter(fn ($affectation) => $this->perimetre->peutVoirFamille($request->user(), $affectation->id_famille));
+
+        return response()->json(AffectationFamilleResource::collection($affectations)->resolve());
     }
 
     public function store(StoreAffectationFamilleRequest $request, string $personneId): JsonResponse
     {
-        $affectation = $this->affectations->affecter($personneId, $request->validated());
+        $donnees = $request->validated();
+        $familleId = $donnees['id_famille'] ?? $donnees['idFamille'] ?? null;
+        if (! is_string($familleId) || ! $this->perimetre->peutVoirFamille($request->user(), $familleId)) {
+            abort(403, 'Cette famille est hors de votre périmètre.');
+        }
+        $this->accesPages->exigerPageUnite($request->user(), 'famille', $familleId, 'membres');
+        $affectation = $this->affectations->affecter($personneId, $donnees);
         return response()->json((new AffectationFamilleResource($affectation))->resolve(), Response::HTTP_CREATED);
     }
 
-    public function destroy(string $personneId, string $familleId): Response
+    public function destroy(Request $request, string $personneId, string $familleId): Response
     {
+        if (! $this->perimetre->peutVoirFamille($request->user(), $familleId)) {
+            abort(403, 'Cette famille est hors de votre périmètre.');
+        }
+        $this->accesPages->exigerPageUnite($request->user(), 'famille', $familleId, 'membres');
         $this->affectations->cloturer($personneId, $familleId);
         return response()->noContent();
     }

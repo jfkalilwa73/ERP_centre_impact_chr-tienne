@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Famille;
 
 use App\Http\Controllers\Controller;
+use App\Services\Famille\FamilleDiscipleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\Validator;
 
 class ChecklistPreparationCulteController extends Controller
 {
+    public function __construct(private FamilleDiscipleService $familles) {}
+
     public function show(Request $request, string $familleDiscipleId): JsonResponse
     {
         $this->exigerAcces($request, 'disciples.read');
@@ -17,7 +20,7 @@ class ChecklistPreparationCulteController extends Controller
             'dateCulte' => ['required', 'date_format:Y-m-d'],
         ]);
 
-        $this->verifierFamille($familleDiscipleId);
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
 
         return response()->json($this->chargerChecklist($familleDiscipleId, $validated['dateCulte']));
     }
@@ -38,7 +41,7 @@ class ChecklistPreparationCulteController extends Controller
             'departements.*.commentaire' => ['nullable', 'string', 'max:2000'],
         ])->validate();
 
-        $this->verifierFamille($familleDiscipleId);
+        $this->familles->assertAcces($familleDiscipleId, $request->user());
         $idsDepartements = collect($validated['departements'])
             ->pluck('idDepartement')
             ->unique()
@@ -109,23 +112,9 @@ class ChecklistPreparationCulteController extends Controller
         ];
     }
 
-    private function verifierFamille(string $familleDiscipleId): void
-    {
-        abort_unless(
-            DB::table('famille_disciple')->where('id_famille_disciple', $familleDiscipleId)->exists(),
-            404,
-            'Cette Famille des Disciples est introuvable.',
-        );
-    }
-
     private function exigerAcces(Request $request, string $permission): void
     {
         $user = $request->user();
-        $rolesPastoraux = $user->rolesMetier()
-            ->where('role_metier.actif', true)
-            ->whereIn('role_metier.code', ['PASTEUR', 'CONSEIL_PASTORAL'])
-            ->exists();
-
         $aPermission = $user->rolesMetier()
             ->where('role_metier.actif', true)
             ->whereHas('permissions', fn ($query) => $query
@@ -133,7 +122,7 @@ class ChecklistPreparationCulteController extends Controller
                 ->where('actif', true))
             ->exists();
 
-        if (! $rolesPastoraux && ! $aPermission) {
+        if (! $aPermission) {
             abort(403, 'Vous ne pouvez pas consulter ou modifier cette checklist.');
         }
     }

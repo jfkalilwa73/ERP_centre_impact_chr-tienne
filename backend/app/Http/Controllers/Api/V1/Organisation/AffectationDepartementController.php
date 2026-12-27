@@ -10,6 +10,8 @@ use App\Services\Organisation\AffectationDepartementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use App\Services\Acces\AccesPageService;
+use App\Services\Acces\PerimetreAccesService;
 use App\Services\Audit\AuditLogService;
 use OpenApi\Attributes as OA;
 
@@ -18,6 +20,8 @@ class AffectationDepartementController extends Controller
     public function __construct(
         private AffectationDepartementService $affectations,
         private AuditLogService $audits,
+        private PerimetreAccesService $perimetre,
+        private AccesPageService $accesPages,
     ) {}
 
     public function index(Request $request, string $personneId): JsonResponse
@@ -25,7 +29,8 @@ class AffectationDepartementController extends Controller
         $affectations = $this->affectations->lister(
             $personneId,
             $request->query('actif'),
-        );
+        )->filter(fn ($affectation) => $this->perimetre->peutVoirDepartement($request->user(), $affectation->id_departement)
+            || $this->perimetre->estAccesLarge($request->user()));
 
         return response()->json(
             AffectationDepartementResource::collection($affectations)->resolve()
@@ -68,7 +73,9 @@ class AffectationDepartementController extends Controller
     )]
     public function store(StoreAffectationDepartementRequest $request, Personne $personne): JsonResponse
     {
-        $affectation = $this->affectations->affecter($personne, $request->validated());
+        $donnees = $request->validated();
+        $this->exigerDepartement($request, $donnees['id_departement'] ?? $donnees['idDepartement'] ?? null);
+        $affectation = $this->affectations->affecter($personne, $donnees);
 
         $this->audits->enregistrer([
             'user_id' => $request->user()?->id,
@@ -89,9 +96,22 @@ class AffectationDepartementController extends Controller
         );
     }
 
-    public function destroy(string $personneId, string $departementId): Response
+    public function destroy(Request $request, string $personneId, string $departementId): Response
     {
+        $this->exigerDepartement($request, $departementId);
         $this->affectations->cloturer($personneId, $departementId);
         return response()->noContent();
+    }
+
+    private function exigerDepartement(Request $request, mixed $departementId): void
+    {
+        if (! is_string($departementId) || (
+            ! $this->perimetre->peutVoirDepartement($request->user(), $departementId)
+            && ! $this->perimetre->estAccesLarge($request->user())
+        )) {
+            abort(403, 'Ce département est hors de votre périmètre.');
+        }
+
+        $this->accesPages->exigerPageUnite($request->user(), 'departement', $departementId, 'membres');
     }
 }

@@ -12,7 +12,7 @@ class CreerRoleTest extends TestCase
 
     public function test_sans_session_est_refuse(): void
     {
-        $this->postJson('/api/v1/acces/roles', [
+        $this->postJson('/api/v1/roles', [
             'code' => 'RESP_ACCUEIL',
             'nom' => 'Responsable accueil',
         ])->assertUnauthorized();
@@ -22,7 +22,7 @@ class CreerRoleTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/roles', [])
+        $this->postJson('/api/v1/roles', [])
             ->assertUnprocessable();
     }
 
@@ -30,7 +30,7 @@ class CreerRoleTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/roles', [
+        $this->postJson('/api/v1/roles', [
             'code' => 'accueil',
             'nom' => 'Responsable accueil',
         ])->assertUnprocessable();
@@ -40,7 +40,7 @@ class CreerRoleTest extends TestCase
     {
         $this->seConnecter();
 
-        $response = $this->postJson('/api/v1/acces/roles', [
+        $response = $this->postJson('/api/v1/roles', [
             'code' => 'RESP_ACCUEIL',
             'nom' => 'Responsable accueil',
             'description' => 'Accueil des membres et visiteurs',
@@ -48,12 +48,12 @@ class CreerRoleTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.code', 'RESP_ACCUEIL')
-            ->assertJsonPath('data.nom', 'Responsable accueil')
-            ->assertJsonPath('data.niveau_confidentialite', 2)
-            ->assertJsonPath('data.actif', true);
+            ->assertJsonPath('code', 'RESP_ACCUEIL')
+            ->assertJsonPath('nom', 'Responsable accueil')
+            ->assertJsonPath('niveauConfidentialite', 2)
+            ->assertJsonPath('actif', true);
 
-        $this->assertNotEmpty($response->json('data.id_role'));
+        $this->assertNotEmpty($response->json('idRole'));
         $this->assertDatabaseHas('role_metier', [
             'code' => 'RESP_ACCUEIL',
             'nom' => 'Responsable accueil',
@@ -64,12 +64,12 @@ class CreerRoleTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/roles', [
+        $this->postJson('/api/v1/roles', [
             'code' => 'RESP_ACCUEIL',
             'nom' => 'Responsable accueil',
         ])->assertCreated();
 
-        $this->postJson('/api/v1/acces/roles', [
+        $this->postJson('/api/v1/roles', [
             'code' => 'RESP_ACCUEIL',
             'nom' => 'Autre nom',
         ])->assertStatus(409);
@@ -78,6 +78,7 @@ class CreerRoleTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'roles.manage');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,

@@ -22,7 +22,7 @@ class PersonneService
             'sexe' => $donnees['sexe'] ?? null,
             'telephone' => $donnees['telephone'] ?? null,
             'adresse' => $donnees['adresse'] ?? null,
-            'photo_url' => $donnees['photo_url'] ?? null,
+            'photo_url' => null,
             'statut' => $donnees['statut'] ?? 'actif',
         ]);
     }

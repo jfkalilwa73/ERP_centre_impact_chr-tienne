@@ -7,6 +7,7 @@ use App\Http\Requests\Acces\StorePermissionRequest;
 use App\Http\Resources\Acces\PermissionResource;
 use App\Http\Resources\Acces\RoleResource;
 use App\Services\Acces\PermissionService;
+use App\Services\Audit\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,7 +18,8 @@ use OpenApi\Attributes as OA;
 class PermissionController extends Controller
 {
     public function __construct(
-        private PermissionService $permissions
+        private PermissionService $permissions,
+        private AuditLogService $audits,
     ) {}
 
     #[OA\Post(
@@ -70,11 +72,19 @@ class PermissionController extends Controller
     public function store(StorePermissionRequest $request): JsonResponse
     {
         $permission = $this->permissions->creer($request->validated());
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERMISSION_CREATED',
+            'entite_type' => 'permission',
+            'id_entite' => $permission->id_permission,
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json(
             (new PermissionResource($permission))->resolve(),
             Response::HTTP_CREATED
-        );    
+        );
     }
 
     public function comptes(string $permissionId): JsonResponse
@@ -102,11 +112,19 @@ class PermissionController extends Controller
         }
 
         $permission = $this->permissions->modifier($permission, $request->validated());
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERMISSION_UPDATED',
+            'entite_type' => 'permission',
+            'id_entite' => $permission->id_permission,
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new PermissionResource($permission))->resolve());
     }
 
-    public function destroy(string $permissionId): Response
+    public function destroy(Request $request, string $permissionId): Response
     {
         $permission = PermissionMetier::query()->find($permissionId);
 
@@ -115,6 +133,14 @@ class PermissionController extends Controller
         }
 
         $this->permissions->supprimer($permission);
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERMISSION_DELETED',
+            'entite_type' => 'permission',
+            'id_entite' => $permissionId,
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->noContent();
     }

@@ -19,7 +19,7 @@
                 ],
                 "summary": "Attribuer un rôle à un compte",
                 "description": "Crée une affectation active dans affecter_role_metier. Nécessite une session cookie. {user} est l'id numérique du compte Laravel.",
-                "operationId": "fa63546203c5463290cad97bb70c4d37",
+                "operationId": "ecde10baafceada88404eea357712344",
                 "parameters": [
                     {
                         "name": "user",
@@ -156,7 +156,7 @@
                 ],
                 "summary": "Créer une permission",
                 "description": "Crée une permission métier (permission_metier). Nécessite une session cookie. Le code et le couple module+action doivent être uniques.",
-                "operationId": "6761138d2fb126ddc02b14ef2c11b9d2",
+                "operationId": "f3b130c507e4ac63f4cdc703fe35cb8c",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -217,14 +217,14 @@
                 ]
             }
         },
-        "/api/v1/acces/roles": {
+        "/api/v1/roles": {
             "post": {
                 "tags": [
                     "Accès"
                 ],
                 "summary": "Créer un rôle métier",
                 "description": "Crée un rôle (role_metier). Nécessite une session cookie. Le code doit être unique.",
-                "operationId": "74842a32f6423bfc7ecd079d9fa8ff89",
+                "operationId": "b54ef55c072565faf844783afd7a550f",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -237,18 +237,18 @@
                                 "properties": {
                                     "code": {
                                         "type": "string",
-                                        "example": "ADMIN_FONCTIONNEL"
+                                        "example": "PASTEUR"
                                     },
                                     "nom": {
                                         "type": "string",
-                                        "example": "Administrateur Fonctionnel"
+                                        "example": "Pasteur"
                                     },
                                     "description": {
                                         "type": "string",
-                                        "example": "Gestion globale de l'ERP",
+                                        "example": "Accompagnement pastoral",
                                         "nullable": true
                                     },
-                                    "niveau_confidentialite": {
+                                    "niveauConfidentialite": {
                                         "type": "integer",
                                         "example": 3,
                                         "nullable": true
@@ -412,6 +412,24 @@
                                                 "statut": {
                                                     "type": "string",
                                                     "example": "actif"
+                                                },
+                                                "permissions": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "compte": {
+                                                    "type": "object"
+                                                },
+                                                "personne": {
+                                                    "type": "object"
+                                                },
+                                                "roles": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object"
+                                                    }
                                                 }
                                             },
                                             "type": "object"
@@ -424,6 +442,12 @@
                     },
                     "422": {
                         "description": "Identifiants incorrects ou champs invalides"
+                    },
+                    "403": {
+                        "description": "Compte suspendu ou désactivé"
+                    },
+                    "429": {
+                        "description": "Compte temporairement bloqué après cinq échecs ; consulter retryAfterSeconds"
                     }
                 }
             }
@@ -483,6 +507,24 @@
                                                 "statut": {
                                                     "type": "string",
                                                     "example": "actif"
+                                                },
+                                                "permissions": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "compte": {
+                                                    "type": "object"
+                                                },
+                                                "personne": {
+                                                    "type": "object"
+                                                },
+                                                "roles": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object"
+                                                    }
                                                 }
                                             },
                                             "type": "object"
@@ -495,6 +537,9 @@
                     },
                     "401": {
                         "description": "Non authentifié"
+                    },
+                    "403": {
+                        "description": "Compte suspendu ou désactivé"
                     }
                 },
                 "security": [
@@ -536,7 +581,7 @@
                                     "password": {
                                         "type": "string",
                                         "format": "password",
-                                        "example": "Secret123!"
+                                        "example": "Motdepasse1"
                                     },
                                     "statut": {
                                         "type": "string",
@@ -578,6 +623,161 @@
                 ]
             }
         },
+        "/api/v1/membres": {
+            "get": {
+                "tags": [
+                    "Identité"
+                ],
+                "summary": "Lister les membres",
+                "description": "Liste paginée. Filtres : q (nom, prénom, numéro), statut ou statutMembre. Session cookie Sanctum.",
+                "operationId": "886e9e97656985196ed09af9c38e6a39",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "example": 20
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "statut",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "actif",
+                                "inactif",
+                                "en_attente",
+                                "archive"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "statutMembre",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "actif",
+                                "inactif",
+                                "en_attente",
+                                "archive"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Liste paginée"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    },
+                    "422": {
+                        "description": "Statut inconnu"
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/personnes/{personneId}/membre": {
+            "post": {
+                "tags": [
+                    "Identité"
+                ],
+                "summary": "Enregistrer une personne comme membre",
+                "description": "Crée le dossier membre 1:1. Le numéro MEM-AAAA-NNNN est généré par trigger PostgreSQL. Session cookie Sanctum.",
+                "operationId": "c13d63dc2d17ac006e36e0989d633524",
+                "parameters": [
+                    {
+                        "name": "personneId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "dateIntegration"
+                                ],
+                                "properties": {
+                                    "dateIntegration": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2026-01-15"
+                                    },
+                                    "statutMembre": {
+                                        "type": "string",
+                                        "example": "en_attente",
+                                        "enum": [
+                                            "actif",
+                                            "inactif",
+                                            "en_attente",
+                                            "archive"
+                                        ]
+                                    },
+                                    "familleImpactId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Membre créé"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    },
+                    "404": {
+                        "description": "Personne introuvable"
+                    },
+                    "409": {
+                        "description": "Déjà membre"
+                    },
+                    "422": {
+                        "description": "Données invalides"
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/identite/personnes": {
             "post": {
                 "tags": [
@@ -603,6 +803,11 @@
                                     "prenom": {
                                         "type": "string",
                                         "example": "Jean"
+                                    },
+                                    "postnom": {
+                                        "type": "string",
+                                        "example": "Mbuyi",
+                                        "nullable": true
                                     },
                                     "date_naissance": {
                                         "type": "string",
@@ -630,6 +835,7 @@
                                         "nullable": true
                                     },
                                     "photo_url": {
+                                        "description": "Interdit à la création. La photo passe par POST /personnes/{id}/photo.",
                                         "type": "string",
                                         "nullable": true
                                     }
@@ -931,7 +1137,7 @@
             "cookieAuth": {
                 "type": "apiKey",
                 "description": "Cookie de session Sanctum (HttpOnly). Après POST /api/v1/auth/login, le navigateur l'envoie tout seul.",
-                "name": "laravel_session",
+                "name": "erp-eglise-session",
                 "in": "cookie"
             }
         }

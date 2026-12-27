@@ -21,6 +21,12 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
+    headers: {
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'self'; connect-src 'self' http://localhost:8000 ws://localhost:3000; img-src 'self' data: blob: https: http://localhost:8000; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'",
+    },
     watch: {
       usePolling: true,
       awaitWriteFinish: {

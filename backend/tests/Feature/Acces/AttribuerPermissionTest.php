@@ -13,7 +13,7 @@ class AttribuerPermissionTest extends TestCase
 
     public function test_sans_session_est_refuse(): void
     {
-        $this->postJson('/api/v1/acces/roles/'.Str::uuid().'/permissions', [
+        $this->postJson('/api/v1/roles/'.Str::uuid().'/permissions', [
             'id_permission' => (string) Str::uuid(),
         ])->assertUnauthorized();
     }
@@ -23,7 +23,7 @@ class AttribuerPermissionTest extends TestCase
         $this->seConnecter();
         $idRole = $this->creerRole();
 
-        $this->postJson("/api/v1/acces/roles/{$idRole}/permissions", [])
+        $this->postJson("/api/v1/roles/{$idRole}/permissions", [])
             ->assertUnprocessable();
     }
 
@@ -31,7 +31,7 @@ class AttribuerPermissionTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/acces/roles/'.Str::uuid().'/permissions', [
+        $this->postJson('/api/v1/roles/'.Str::uuid().'/permissions', [
             'id_permission' => (string) Str::uuid(),
         ])->assertNotFound();
     }
@@ -41,7 +41,7 @@ class AttribuerPermissionTest extends TestCase
         $this->seConnecter();
         $idRole = $this->creerRole();
 
-        $this->postJson("/api/v1/acces/roles/{$idRole}/permissions", [
+        $this->postJson("/api/v1/roles/{$idRole}/permissions", [
             'id_permission' => (string) Str::uuid(),
         ])->assertNotFound();
     }
@@ -52,13 +52,12 @@ class AttribuerPermissionTest extends TestCase
         $idRole = $this->creerRole();
         $idPermission = $this->creerPermission();
 
-        $response = $this->postJson("/api/v1/acces/roles/{$idRole}/permissions", [
+        $response = $this->postJson("/api/v1/roles/{$idRole}/permissions", [
             'id_permission' => $idPermission,
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.id_role', $idRole)
-            ->assertJsonPath('data.id_permission', $idPermission);
+            ->assertJsonPath('idPermission', $idPermission);
 
         $this->assertDatabaseHas('attribuer_permission', [
             'id_role' => $idRole,
@@ -72,11 +71,11 @@ class AttribuerPermissionTest extends TestCase
         $idRole = $this->creerRole();
         $idPermission = $this->creerPermission();
 
-        $this->postJson("/api/v1/acces/roles/{$idRole}/permissions", [
+        $this->postJson("/api/v1/roles/{$idRole}/permissions", [
             'id_permission' => $idPermission,
         ])->assertCreated();
 
-        $this->postJson("/api/v1/acces/roles/{$idRole}/permissions", [
+        $this->postJson("/api/v1/roles/{$idRole}/permissions", [
             'id_permission' => $idPermission,
         ])->assertStatus(409);
     }
@@ -84,6 +83,7 @@ class AttribuerPermissionTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'roles.manage');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
@@ -95,22 +95,22 @@ class AttribuerPermissionTest extends TestCase
 
     private function creerRole(): string
     {
-        $response = $this->postJson('/api/v1/acces/roles', [
+        $response = $this->postJson('/api/v1/roles', [
             'code' => 'RESP_ACCUEIL',
             'nom' => 'Responsable accueil',
         ])->assertCreated();
 
-        return $response->json('data.id_role');
+        return $response->json('idRole');
     }
 
     private function creerPermission(): string
     {
-        $response = $this->postJson('/api/v1/acces/permissions', [
+        $response = $this->postJson('/api/v1/permissions', [
             'code' => 'finances.read',
             'module' => 'finances',
             'action' => 'read',
         ])->assertCreated();
 
-        return $response->json('data.id_permission');
+        return $response->json('idPermission');
     }
 }

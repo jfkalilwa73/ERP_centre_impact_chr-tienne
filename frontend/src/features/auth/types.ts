@@ -3,6 +3,7 @@ import type { CurrentUser } from '@/types'
 export type LoginCredentials = {
   email: string
   motDePasse: string
+  codeTotp?: string
 }
 
 export type LoginResult = {

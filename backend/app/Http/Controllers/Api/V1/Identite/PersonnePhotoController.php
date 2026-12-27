@@ -57,7 +57,7 @@ class PersonnePhotoController extends Controller
         return Storage::disk()->response(
             $path,
             null,
-            ['Cache-Control' => 'private, max-age=604800'],
+            ['Cache-Control' => 'private, max-age=60'],
             'inline',
         );
     }

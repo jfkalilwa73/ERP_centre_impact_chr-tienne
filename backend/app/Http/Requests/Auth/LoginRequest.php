@@ -23,6 +23,7 @@ class LoginRequest extends FormRequest
         return [
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
+            'codeTotp' => ['nullable', 'string', 'size:6'],
         ];
     }
 }

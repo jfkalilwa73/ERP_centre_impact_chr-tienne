@@ -12,7 +12,7 @@ class CreerSiteTest extends TestCase
 
     public function test_sans_session_est_refuse(): void
     {
-        $this->postJson('/api/v1/organisation/sites', [
+        $this->postJson('/api/v1/sites', [
             'code' => 'SITE-GOMBE-01',
             'nom' => 'Site Gombe',
             'telephone' => '+243810000002',
@@ -23,7 +23,7 @@ class CreerSiteTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/organisation/sites', [])
+        $this->postJson('/api/v1/sites', [])
             ->assertUnprocessable();
     }
 
@@ -31,7 +31,7 @@ class CreerSiteTest extends TestCase
     {
         $this->seConnecter();
 
-        $response = $this->postJson('/api/v1/organisation/sites', [
+        $response = $this->postJson('/api/v1/sites', [
             'code' => 'SITE-GOMBE-01',
             'nom' => 'Site Gombe',
             'telephone' => '+243810000002',
@@ -41,12 +41,12 @@ class CreerSiteTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.code', 'SITE-GOMBE-01')
-            ->assertJsonPath('data.nom', 'Site Gombe')
-            ->assertJsonPath('data.ville', 'Kinshasa')
-            ->assertJsonPath('data.actif', true);
+            ->assertJsonPath('code', 'SITE-GOMBE-01')
+            ->assertJsonPath('nom', 'Site Gombe')
+            ->assertJsonPath('ville', 'Kinshasa')
+            ->assertJsonPath('actif', true);
 
-        $this->assertNotEmpty($response->json('data.id_site'));
+        $this->assertNotEmpty($response->json('idSite'));
         $this->assertDatabaseHas('site', [
             'code' => 'SITE-GOMBE-01',
             'nom' => 'Site Gombe',
@@ -57,13 +57,13 @@ class CreerSiteTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/organisation/sites', [
+        $this->postJson('/api/v1/sites', [
             'code' => 'SITE-GOMBE-01',
             'nom' => 'Site Gombe',
             'telephone' => '+243810000002',
         ])->assertCreated();
 
-        $this->postJson('/api/v1/organisation/sites', [
+        $this->postJson('/api/v1/sites', [
             'code' => 'SITE-GOMBE-01',
             'nom' => 'Autre site',
             'telephone' => '+243810000003',
@@ -73,6 +73,7 @@ class CreerSiteTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'sites.create');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,

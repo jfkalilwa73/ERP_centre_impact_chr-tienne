@@ -70,7 +70,7 @@ class TauxPresenceFamilleTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
-        $this->accorderDroits($user, 'membres.create', 'familles.read', 'familles.update');
+        $this->accorderDroits($user, 'membres.create', 'membres.read', 'familles.read', 'familles.update');
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',

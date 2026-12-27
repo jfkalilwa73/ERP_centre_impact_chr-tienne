@@ -38,7 +38,7 @@ class UpdatePersonneRequest extends FormRequest
             'sexe' => ['sometimes', 'nullable', Rule::in(['M', 'F'])],
             'telephone' => ['sometimes', 'nullable', 'string', 'max:20'],
             'adresse' => ['sometimes', 'nullable', 'string'],
-            'photo_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'photo_url' => ['prohibited'],
             'statut' => ['sometimes', 'nullable', Rule::in(['actif', 'inactif', 'archive'])],
         ];
     }

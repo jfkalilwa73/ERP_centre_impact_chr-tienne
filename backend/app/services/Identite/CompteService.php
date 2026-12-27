@@ -29,9 +29,9 @@ class CompteService
                 'name' => trim($personne->prenom.' '.$personne->nom),
                 'email' => $donnees['email'],
                 'password' => $donnees['password'],
-                'mfa_active' => false,
                 'statut' => $donnees['statut'] ?? 'actif',
             ]);
+            $user->forceFill(['mfa_active' => false])->save();
 
             $personne->user_id = $user->id;
             $personne->save();
@@ -81,17 +81,21 @@ class CompteService
             $donnees['password'] = $donnees['motDePasse'];
             unset($donnees['motDePasse']);
         }
-        if (array_key_exists('mfaActive', $donnees)) {
-            $donnees['mfa_active'] = $donnees['mfaActive'];
-            unset($donnees['mfaActive']);
+        $mfaDemandee = array_key_exists('mfaActive', $donnees) ? (bool) $donnees['mfaActive'] : null;
+        unset($donnees['mfaActive']);
+        if ($mfaDemandee === true && ! $compte->mfa_active) {
+            abort(422, 'La double authentification doit d’abord être confirmée par le titulaire du compte.');
         }
+        $mfaDesactivee = $mfaDemandee === false && (bool) $compte->mfa_active;
         if (array_key_exists('statut', $donnees)) {
             $donnees['date_desactivation'] = $donnees['statut'] === 'actif' ? null : now();
         }
-        DB::transaction(function () use ($compte, $donnees, $motDePasseModifie) {
+        DB::transaction(function () use ($compte, $donnees, $motDePasseModifie, $mfaDesactivee) {
             $nouvelleVersionAuth = null;
-            if ($motDePasseModifie) {
+            if ($motDePasseModifie || $mfaDesactivee) {
                 $nouvelleVersionAuth = (int) $compte->auth_version + 1;
+            }
+            if ($motDePasseModifie) {
                 $compte->failed_login_attempts = 0;
                 $compte->login_locked_until = null;
                 $compte->tokensMetier()->delete();
@@ -102,6 +106,13 @@ class CompteService
             }
 
             $compte->fill($donnees);
+            if ($mfaDesactivee) {
+                $compte->forceFill([
+                    'mfa_active' => false,
+                    'mfa_secret' => null,
+                    'mfa_confirmed_at' => null,
+                ]);
+            }
             if ($nouvelleVersionAuth !== null) {
                 $compte->auth_version = $nouvelleVersionAuth;
             }

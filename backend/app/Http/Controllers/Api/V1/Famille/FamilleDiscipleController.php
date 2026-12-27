@@ -65,7 +65,7 @@ class FamilleDiscipleController extends Controller
                     'prenom' => $personne->prenom,
                     'nom' => $personne->nom,
                     'postnom' => $personne->postnom,
-                    'telephone' => $personne->telephone,
+                    'telephone' => null,
                 ])
                 ->values()
                 ->all(),
@@ -106,13 +106,22 @@ class FamilleDiscipleController extends Controller
         return response()->noContent();
     }
 
-    public function showPourPersonne(string $personneId): JsonResponse
+    public function showPourPersonne(Request $request, string $personneId): JsonResponse
     {
-        return response()->json($this->familles->pourPersonne($personneId));
+        $famille = $this->familles->pourPersonne($personneId);
+        if (is_array($famille) && isset($famille['idFamilleDisciple'])) {
+            $this->familles->assertAcces($famille['idFamilleDisciple'], $request->user());
+        }
+
+        return response()->json($famille);
     }
 
-    public function showPourResponsable(string $personneId): JsonResponse
+    public function showPourResponsable(Request $request, string $personneId): JsonResponse
     {
+        if ($request->user()?->personne?->id_personne !== $personneId) {
+            $this->familles->assertAccesPourPersonne($personneId, $request->user());
+        }
+
         return response()->json($this->familles->pourResponsable($personneId));
     }
 

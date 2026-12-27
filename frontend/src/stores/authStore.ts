@@ -77,9 +77,6 @@ export const useAuthStore = create<AuthState>()(
       skipHydration: import.meta.env.MODE === 'test',
       partialize: (state) => ({
         authenticated: state.authenticated,
-        accessToken: state.accessToken,
-        profil: state.profil,
-        user: state.user,
       }),
     },
   ),

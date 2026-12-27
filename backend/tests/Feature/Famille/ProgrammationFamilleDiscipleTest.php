@@ -79,6 +79,7 @@ class ProgrammationFamilleDiscipleTest extends TestCase
             'actif' => true,
         ]);
         $user->rolesMetier()->attach($role->id_role, ['actif' => true]);
+        $this->accorderDroits($user, 'disciples.read', 'disciples.update', 'disciples.create');
 
         return $user;
     }

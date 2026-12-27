@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Identite\StoreCompteRequest;
 use App\Http\Requests\Identite\UpdateCompteRequest;
 use App\Http\Resources\Identite\CompteResource;
+use App\Services\Audit\AuditLogService;
 use App\Services\Identite\CompteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,8 @@ use OpenApi\Attributes as OA;
 class CompteController extends Controller
 {
     public function __construct(
-        private CompteService $comptes
+        private CompteService $comptes,
+        private AuditLogService $audits,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -48,13 +50,38 @@ class CompteController extends Controller
 
     public function update(UpdateCompteRequest $request, string $compteId): JsonResponse
     {
-        $compte = $this->comptes->modifier($this->comptes->trouver($compteId), $request->validated());
+        $donnees = $request->validated();
+        $compte = $this->comptes->modifier($this->comptes->trouver($compteId), $donnees);
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'COMPTE_UPDATED',
+            'entite_type' => 'compte',
+            'id_entite' => (string) $compte->id,
+            'nouvelles_valeurs' => [
+                'statut' => $compte->statut,
+                'email' => $compte->email,
+                'motDePasseModifie' => array_key_exists('motDePasse', $donnees),
+                'mfaActive' => (bool) $compte->mfa_active,
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
         return response()->json((new CompteResource($compte))->resolve());
     }
 
-    public function destroy(string $compteId): Response
+    public function destroy(\Illuminate\Http\Request $request, string $compteId): Response
     {
-        $this->comptes->supprimer($this->comptes->trouver($compteId));
+        $compte = $this->comptes->trouver($compteId);
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'COMPTE_DELETED',
+            'entite_type' => 'compte',
+            'id_entite' => (string) $compte->id,
+            'anciennes_valeurs' => ['statut' => $compte->statut],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+        $this->comptes->supprimer($compte);
         return response()->noContent();
     }
 
@@ -71,7 +98,7 @@ class CompteController extends Controller
                 properties: [
                     new OA\Property(property: 'id_personne', type: 'string', format: 'uuid', example: '849ba161-9f40-440c-ada3-2ebbb1279944'),
                     new OA\Property(property: 'email', type: 'string', format: 'email', example: 'bienvenu.karagi@eglise-upn.org'),
-                    new OA\Property(property: 'password', type: 'string', format: 'password', example: 'Secret123!'),
+                    new OA\Property(property: 'password', type: 'string', format: 'password', example: 'Motdepasse1'),
                     new OA\Property(property: 'statut', type: 'string', enum: ['actif', 'suspendu', 'desactive'], example: 'actif', nullable: true),
                 ]
             )
@@ -87,6 +114,14 @@ class CompteController extends Controller
     public function store(StoreCompteRequest $request): JsonResponse
     {
         $user = $this->comptes->creer($request->validated());
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'COMPTE_CREATED',
+            'entite_type' => 'compte',
+            'id_entite' => (string) $user->id,
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json(
             (new CompteResource($user))->resolve(),

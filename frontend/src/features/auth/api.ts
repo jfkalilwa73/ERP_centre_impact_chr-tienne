@@ -58,6 +58,7 @@ export async function login(payload: LoginCredentials): Promise<LoginResult> {
   const { data } = await api.post<LoginResponse | LegacyTokenLoginResponse>('/auth/login', {
     email: payload.email,
     password: payload.motDePasse,
+    ...(payload.codeTotp ? { codeTotp: payload.codeTotp } : {}),
   })
   let response: LoginResult
 

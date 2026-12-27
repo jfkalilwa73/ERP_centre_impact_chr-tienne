@@ -13,7 +13,7 @@ class CreerDepartementTest extends TestCase
 
     public function test_sans_session_est_refuse(): void
     {
-        $this->postJson('/api/v1/organisation/departements', [
+        $this->postJson('/api/v1/departements', [
             'code' => 'DEPT-ACCUEIL',
             'nom' => 'Département Accueil',
             'id_site' => (string) Str::uuid(),
@@ -24,7 +24,7 @@ class CreerDepartementTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/organisation/departements', [])
+        $this->postJson('/api/v1/departements', [])
             ->assertUnprocessable();
     }
 
@@ -32,7 +32,7 @@ class CreerDepartementTest extends TestCase
     {
         $this->seConnecter();
 
-        $this->postJson('/api/v1/organisation/departements', [
+        $this->postJson('/api/v1/departements', [
             'code' => 'DEPT-ACCUEIL',
             'nom' => 'Département Accueil',
             'id_site' => (string) Str::uuid(),
@@ -44,7 +44,7 @@ class CreerDepartementTest extends TestCase
         $this->seConnecter();
         $idSite = $this->creerSite();
 
-        $response = $this->postJson('/api/v1/organisation/departements', [
+        $response = $this->postJson('/api/v1/departements', [
             'code' => 'DEPT-ACCUEIL',
             'nom' => 'Département Accueil',
             'id_site' => $idSite,
@@ -52,12 +52,12 @@ class CreerDepartementTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.code', 'DEPT-ACCUEIL')
-            ->assertJsonPath('data.nom', 'Département Accueil')
-            ->assertJsonPath('data.id_site', $idSite)
-            ->assertJsonPath('data.actif', true);
+            ->assertJsonPath('code', 'DEPT-ACCUEIL')
+            ->assertJsonPath('nom', 'Département Accueil')
+            ->assertJsonPath('idSite', $idSite)
+            ->assertJsonPath('actif', true);
 
-        $this->assertNotEmpty($response->json('data.id_departement'));
+        $this->assertNotEmpty($response->json('idDepartement'));
         $this->assertDatabaseHas('departement', [
             'code' => 'DEPT-ACCUEIL',
             'id_site' => $idSite,
@@ -69,13 +69,13 @@ class CreerDepartementTest extends TestCase
         $this->seConnecter();
         $idSite = $this->creerSite();
 
-        $this->postJson('/api/v1/organisation/departements', [
+        $this->postJson('/api/v1/departements', [
             'code' => 'DEPT-ACCUEIL',
             'nom' => 'Département Accueil',
             'id_site' => $idSite,
         ])->assertCreated();
 
-        $this->postJson('/api/v1/organisation/departements', [
+        $this->postJson('/api/v1/departements', [
             'code' => 'DEPT-ACCUEIL',
             'nom' => 'Autre nom',
             'id_site' => $idSite,
@@ -85,6 +85,7 @@ class CreerDepartementTest extends TestCase
     private function seConnecter(): User
     {
         $user = User::factory()->create();
+        $this->accorderDroits($user, 'sites.create', 'departements.create');
 
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
@@ -96,12 +97,12 @@ class CreerDepartementTest extends TestCase
 
     private function creerSite(): string
     {
-        $response = $this->postJson('/api/v1/organisation/sites', [
+        $response = $this->postJson('/api/v1/sites', [
             'code' => 'SITE-GOMBE-01',
             'nom' => 'Site Gombe',
             'telephone' => '+243810000002',
         ])->assertCreated();
 
-        return $response->json('data.id_site');
+        return $response->json('idSite');
     }
 }

@@ -77,7 +77,8 @@ class SessionController extends Controller
     {
         $user = $this->sessions->login(
             $request->validated('email'),
-            $request->validated('password')
+            $request->validated('password'),
+            $request->validated('codeTotp'),
         );
 
         return new SessionResource($user);

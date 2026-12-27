@@ -97,19 +97,26 @@ class DepartementController extends Controller
             abort(403, 'Vous n’avez pas accès à ce département.');
         }
 
-        $this->accesPages->exigerPageUnite($user, 'departement', $departementId, 'tableau');
+        $this->accesPages->exigerFicheUnite($user, 'departement', $departementId, $request->query('onglet'));
 
         return response()->json((new DepartementResource($departement))->resolve());
     }
 
     public function update(UpdateDepartementRequest $request, string $departementId): JsonResponse
     {
+        if (! $this->perimetre->peutVoirDepartement($request->user(), $departementId) && ! $this->perimetre->estAccesLarge($request->user())) {
+            abort(403, 'Vous n’avez pas accès à ce département.');
+        }
+        $this->accesPages->exigerUneDesPagesUnite($request->user(), 'departement', $departementId, AccesPageService::PAGES_UNITE);
         $departement = $this->departements->modifier($this->departements->trouver($departementId), $request->validated());
         return response()->json((new DepartementResource($departement))->resolve());
     }
 
-    public function destroy(string $departementId): Response
+    public function destroy(Request $request, string $departementId): Response
     {
+        if (! $this->perimetre->estAccesLarge($request->user())) {
+            abort(403, 'Vous n’avez pas accès à ce département.');
+        }
         $this->departements->supprimer($this->departements->trouver($departementId));
         return response()->noContent();
     }

@@ -38,13 +38,31 @@ class AccesPageController extends Controller
             $donnees['pages'],
             (bool) $donnees['pages_application_configurees'],
         );
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'ACCES_PAGE_UPDATED',
+            'entite_type' => 'personne',
+            'id_entite' => $personneId,
+            'nouvelles_valeurs' => ['typeUnite' => $typeUnite, 'idUnite' => $uniteId, 'pages' => $donnees['pages']],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new AccesPageResource($regle))->resolve());
     }
 
-    public function destroy(string $personneId, string $typeUnite, string $uniteId): Response
+    public function destroy(\Illuminate\Http\Request $request, string $personneId, string $typeUnite, string $uniteId): Response
     {
         $this->acces->supprimer($personneId, $typeUnite, $uniteId);
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'ACCES_PAGE_DELETED',
+            'entite_type' => 'personne',
+            'id_entite' => $personneId,
+            'anciennes_valeurs' => ['typeUnite' => $typeUnite, 'idUnite' => $uniteId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->noContent();
     }

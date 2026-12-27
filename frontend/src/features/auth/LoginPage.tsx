@@ -38,6 +38,8 @@ function Verset({ className }: { className?: string }) {
 
 export function LoginPage() {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
+  const [mfaRequired, setMfaRequired] = useState(false)
+  const [codeTotp, setCodeTotp] = useState('')
   const [retryCountdown, setRetryCountdown] = useState(0)
   const [accountNotice] = useState(readLoginNotice)
   const navigate = useNavigate()
@@ -75,11 +77,17 @@ export function LoginPage() {
   const onSubmit = handleSubmit((values) => {
     if (retryCountdown > 0 || loginMutation.isPending) return
 
-    loginMutation.mutate(values, {
+    loginMutation.mutate(
+      { ...values, codeTotp: mfaRequired ? codeTotp : undefined },
+      {
       // La route précédente peut appartenir à un autre compte (ex. /comptes).
       // L’accueil choisit ensuite la première section autorisée pour ce compte.
-      onSuccess: () => navigate('/', { replace: true }),
-    })
+        onSuccess: () => navigate('/', { replace: true }),
+        onError: (error) => {
+          if (error.code === 'MFA_REQUIRED') setMfaRequired(true)
+        },
+      },
+    )
   })
 
   return (
@@ -174,6 +182,21 @@ export function LoginPage() {
                   />
                 </div>
               </FormField>
+
+              {mfaRequired && (
+                <FormField id="login-totp" label="Code de vérification" tone="glass">
+                  <Input
+                    variant="glass"
+                    id="login-totp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={codeTotp}
+                    onChange={(event) => setCodeTotp(event.target.value)}
+                    placeholder="123456"
+                    className="h-11"
+                  />
+                </FormField>
+              )}
 
               <FormField
                 id={PASSWORD_FIELD_ID}

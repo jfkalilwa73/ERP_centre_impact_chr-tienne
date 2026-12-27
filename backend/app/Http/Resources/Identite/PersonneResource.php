@@ -31,12 +31,12 @@ class PersonneResource extends JsonResource
         $prefix = "personnes/{$this->id_personne}/";
 
         if (! is_string($path) || ! str_starts_with($path, $prefix)) {
-            return $path;
+            return null;
         }
 
         return \Illuminate\Support\Facades\URL::temporarySignedRoute(
             'personnes.photo',
-            now()->addDays(7),
+            now()->addMinutes(15),
             ['personneId' => $this->id_personne],
         );
     }

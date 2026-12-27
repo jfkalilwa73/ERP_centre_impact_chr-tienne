@@ -6,15 +6,24 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Famille\StorePresencesRequest;
 use App\Http\Resources\Famille\AffectationMembreResource;
 use App\Http\Resources\Famille\PresenceResource;
+use App\Services\Acces\AccesPageService;
+use App\Services\Acces\PerimetreAccesService;
 use App\Services\Famille\SuiviMembreService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class PresenceFamilleController extends Controller
 {
-    public function __construct(private SuiviMembreService $suivi) {}
+    public function __construct(
+        private SuiviMembreService $suivi,
+        private PerimetreAccesService $perimetre,
+        private AccesPageService $accesPages,
+    ) {}
 
-    public function synchroniser(string $familleId): JsonResponse
+    public function synchroniser(Request $request, string $familleId): JsonResponse
     {
+        $this->exigerFamille($request, $familleId);
+
         return response()->json([
             'affectations' => AffectationMembreResource::collection(
                 $this->suivi->synchroniserFamille($familleId)
@@ -22,8 +31,9 @@ class PresenceFamilleController extends Controller
         ]);
     }
 
-    public function index(string $familleId): JsonResponse
+    public function index(Request $request, string $familleId): JsonResponse
     {
+        $this->exigerFamille($request, $familleId);
         $resultat = $this->suivi->presences($familleId);
 
         return response()->json([
@@ -36,6 +46,7 @@ class PresenceFamilleController extends Controller
 
     public function store(StorePresencesRequest $request, string $familleId): JsonResponse
     {
+        $this->exigerFamille($request, $familleId);
         $donnees = $request->validated();
         $resultat = $this->suivi->enregistrerPresences(
             $familleId,
@@ -50,5 +61,14 @@ class PresenceFamilleController extends Controller
             'tauxParticipation' => $resultat['tauxParticipation'],
             'tauxParMembre' => $resultat['tauxParMembre'],
         ]);
+    }
+
+    private function exigerFamille(Request $request, string $familleId): void
+    {
+        if (! $this->perimetre->peutVoirFamille($request->user(), $familleId)) {
+            abort(403, 'Cette famille est hors de votre périmètre.');
+        }
+
+        $this->accesPages->exigerUneDesPagesUnite($request->user(), 'famille', $familleId, ['tableau', 'membres']);
     }
 }

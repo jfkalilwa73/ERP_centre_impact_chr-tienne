@@ -39,6 +39,15 @@ class NotePastoraleController extends Controller
             'auteur_id' => $request->user()->id,
         ]);
         $note->load('auteur:id,name');
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'NOTE_PASTORALE_CREATED',
+            'entite_type' => 'note_pastorale',
+            'id_entite' => $note->id_note,
+            'nouvelles_valeurs' => ['idPersonne' => $personneId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json(
             (new NotePastoraleResource($note))->resolve(),
@@ -46,16 +55,34 @@ class NotePastoraleController extends Controller
         );
     }
 
-    public function destroy(string $personneId, string $noteId): Response
+    public function destroy(\Illuminate\Http\Request $request, string $personneId, string $noteId): Response
     {
         $this->verifierPersonne($personneId);
 
-        $supprimee = NotePastorale::query()
+        $note = NotePastorale::query()
             ->where('id_note', $noteId)
             ->where('id_personne', $personneId)
-            ->delete();
+            ->first();
+
+        abort_unless($note, 404, 'Cette note est introuvable.');
+
+        if ((int) $note->auteur_id !== (int) $request->user()->id) {
+            abort(403, 'Seul l’auteur peut supprimer cette note.');
+        }
+
+        $supprimee = $note->delete() ? 1 : 0;
 
         abort_unless($supprimee > 0, 404, 'Cette note est introuvable.');
+
+        app(\App\Services\Audit\AuditLogService::class)->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'NOTE_PASTORALE_DELETED',
+            'entite_type' => 'note_pastorale',
+            'id_entite' => $note->id_note,
+            'anciennes_valeurs' => ['idPersonne' => $personneId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->noContent();
     }

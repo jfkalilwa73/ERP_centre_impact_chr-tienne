@@ -2,6 +2,9 @@
 .env
 .env.local
 .env.production
+frontend/.env
+.cursor/
+backend/.mcp.json
 
 # IDE
 .vscode/

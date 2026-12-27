@@ -25,7 +25,7 @@ class StoreCompteRequest extends FormRequest
         return [
             'id_personne' => ['required', 'uuid'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', 'min:8', 'regex:/[A-Z]/', 'regex:/[a-z]/', 'regex:/[0-9]/'],
             'statut' => ['nullable', Rule::in(['actif', 'suspendu', 'desactive'])],
         ];
     }

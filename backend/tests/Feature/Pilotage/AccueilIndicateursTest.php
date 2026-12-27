@@ -29,7 +29,7 @@ class AccueilIndicateursTest extends TestCase
             ->assertOk()
             ->assertJsonStructure([
                 'data' => [
-                    'totaux' => ['membresEglise', 'nouveauxMembresMois', 'responsables', 'nouveauxResponsablesMois'],
+                    'totaux' => ['personnesTotal', 'personnesActives', 'nouvellesPersonnesMois', 'responsables', 'nouveauxResponsablesMois'],
                     'repartition' => ['hommes', 'femmes', 'enfants'],
                     'croissance',
                     'departements',
