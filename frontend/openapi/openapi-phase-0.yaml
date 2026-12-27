@@ -35,25 +35,28 @@ tags:
     description: Structure organisationnelle de la Phase 0
   - name: Familles d'impact
     description: Cellules de proximité et appartenance des personnes
+  - name: Familles des Disciples
+    description: Programmation hebdomadaire des familles et suivi des nouveaux venus
+  - name: Accueil
+    description: Indicateurs agrégés réservés au pasteur et au conseil pastoral
   - name: Audit
     description: Consultation des traces créées automatiquement
 
 security:
-  - BearerAuth: []
+  - CookieAuth: []
 
 components:
   # ==========================================================
   # SÉCURITÉ
   # ==========================================================
   securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: erp-eglise-session
       description: |
-        Access token JWT de la session courante, valable 1 heure.
-        Le refresh token, valable 7 jours, n'est jamais utilisé comme Bearer.
-        Le renouvellement et la révocation sont gérés dans Laravel sans route publique.
+        Cookie HttpOnly de session Sanctum. Le navigateur l'envoie automatiquement.
+        La session est conservée côté serveur ; aucun jeton d'accès n'est exposé au frontend.
 
   # ==========================================================
   # PARAMÈTRES RÉUTILISABLES
@@ -161,6 +164,7 @@ components:
           type: array
           items: { type: object }
         requestId: { type: string, example: req_01JABCXYZ }
+        retryAfterSeconds: { type: integer, minimum: 1, example: 60 }
 
     Pagination:
       type: object
@@ -170,50 +174,59 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer, example: 42 }
 
+    AccueilUniteIndicateur:
+      type: object
+      required: [id, effectif, entreesMois]
+      properties:
+        id: { type: string, format: uuid }
+        effectif: { type: integer, minimum: 0 }
+        entreesMois: { type: integer, minimum: 0 }
+
+    ProgrammationFamilleDisciple:
+      type: object
+      required: [semaineDebut, familleId, familleNom]
+      properties:
+        semaineDebut: { type: string, format: date, description: Lundi de la semaine programmée }
+        familleId: { type: string, format: uuid }
+        familleNom: { type: string }
+
     # --------------------------------------------------------
     # AUTHENTIFICATION
     # CIBLE : formulaire React de connexion
     # BACKEND : Laravel (validation Request, Hash, middleware auth/RBAC)
-    # BDD : compte + personne + token
+    # BDD : compte + personne + session serveur
     # --------------------------------------------------------
     LoginRequest:
       type: object
       additionalProperties: false
-      required: [email, motDePasse]
+      required: [email, password]
       properties:
         email: { type: string, format: email, example: admin@eglise.org }
-        motDePasse: { type: string, format: password, minLength: 8, example: SecurePass123! }
+        password: { type: string, format: password, minLength: 1, example: SecurePass123! }
 
     LoginResponse:
       type: object
-      required:
-        - accessToken
-        - refreshToken
-        - tokenType
-        - accessTokenExpiresIn
-        - refreshTokenExpiresIn
-        - utilisateur
+      required: [data]
       properties:
-        accessToken:
-          type: string
-          description: JWT de type `access`, valable 1 heure.
-        refreshToken:
-          type: string
-          description: Jeton de type `refresh`, valable 7 jours et traité par Laravel.
-        tokenType: { type: string, default: Bearer }
-        accessTokenExpiresIn:
-          type: integer
-          enum: [3600]
-          example: 3600
-          description: Durée de vie de l'access token en secondes.
-        refreshTokenExpiresIn:
-          type: integer
-          enum: [604800]
-          example: 604800
-          description: Durée de vie du refresh token en secondes.
-        utilisateur: { $ref: '#/components/schemas/CurrentUser' }
-      # BDD : Laravel stocke uniquement le hash de chaque token dans `token`.
-      # RÈGLE : aucun endpoint /auth/refresh ni /tokens n'est exposé.
+        data: { $ref: '#/components/schemas/SessionPayload' }
+
+    SessionPayload:
+      type: object
+      required: [id, name, email, statut, permissions, compte, personne, roles]
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Administrateur fonctionnel }
+        email: { type: string, format: email, example: admin@eglise.org }
+        statut: { $ref: '#/components/schemas/CompteStatut' }
+        permissions:
+          type: array
+          uniqueItems: true
+          items: { type: string, example: membres.read }
+        compte: { $ref: '#/components/schemas/Compte' }
+        personne: { $ref: '#/components/schemas/Personne' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
 
     CurrentUser:
       type: object
@@ -239,6 +252,7 @@ components:
       properties:
         nom: { type: string, minLength: 1, maxLength: 100, example: KABILA }
         prenom: { type: string, minLength: 1, maxLength: 100, example: Jean }
+        postnom: { type: string, maxLength: 100, example: Mbuyi }
         dateNaissance: { type: string, format: date, example: '1995-08-12' }
         sexe: { type: string, enum: [M, F], example: M }
         telephone: { type: string, maxLength: 20, example: '+243810000000' }
@@ -253,6 +267,7 @@ components:
       properties:
         nom: { type: string, minLength: 1, maxLength: 100 }
         prenom: { type: string, minLength: 1, maxLength: 100 }
+        postnom: { type: string, maxLength: 100 }
         dateNaissance: { type: string, format: date }
         sexe: { type: string, enum: [M, F] }
         telephone: { type: string, maxLength: 20 }
@@ -305,6 +320,7 @@ components:
       minProperties: 1
       properties:
         email: { type: string, format: email }
+        motDePasse: { type: string, format: password, minLength: 8, description: Si renseigné, remplace le mot de passe actuel et révoque les sessions existantes. }
         statut: { $ref: '#/components/schemas/CompteStatut' }
         mfaActive: { type: boolean }
 
@@ -593,9 +609,16 @@ components:
           maxLength: 20
           example: BATISSEURS
         nom: { type: string, maxLength: 100, example: Bâtisseurs }
-        zone: { type: string, maxLength: 100, example: Nord }
+        latitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true }
+        longitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
         description: { type: string }
         actif: { type: boolean, default: true }
+        responsableId: { type: string, format: uuid, nullable: true }
+        adjointId: { type: string, format: uuid, nullable: true }
+        capaciteMax: { type: integer, minimum: 1, nullable: true }
+        jourReunion: { type: string, maxLength: 20, nullable: true }
+        heureReunion: { type: string, example: "18:30", nullable: true }
+        lieuReunion: { type: string, nullable: true }
 
     FamilleImpactUpdate:
       type: object
@@ -604,9 +627,16 @@ components:
       properties:
         code: { type: string, maxLength: 20 }
         nom: { type: string, maxLength: 100 }
-        zone: { type: string, maxLength: 100 }
+        latitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true }
+        longitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
         description: { type: string }
         actif: { type: boolean }
+        responsableId: { type: string, format: uuid, nullable: true }
+        adjointId: { type: string, format: uuid, nullable: true }
+        capaciteMax: { type: integer, minimum: 1, nullable: true }
+        jourReunion: { type: string, maxLength: 20, nullable: true }
+        heureReunion: { type: string, nullable: true }
+        lieuReunion: { type: string, nullable: true }
 
     FamilleImpact:
       allOf:
@@ -691,8 +721,7 @@ paths:
       security: []
       # CIBLE : formulaire de connexion React
       # BACKEND : Laravel FormRequest + Hash::check + service d'authentification
-      # BDD : SELECT compte + personne, puis INSERT de deux hashes dans token
-      # TOKENS : access=1h, refresh=7j
+      # BDD : vérifie le compte et ouvre une session serveur protégée par cookie HttpOnly
       requestBody:
         required: true
         content:
@@ -705,16 +734,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LoginResponse' }
         '401': { $ref: '#/components/responses/UnauthorizedError' }
-        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '403':
+          description: Compte suspendu ou désactivé
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429':
+          description: Compte temporairement bloqué ; retryAfterSeconds indique le délai restant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /auth/logout:
     post:
       tags: [Authentification]
       operationId: logout
       summary: Fermer la session courante
-      # BACKEND : Laravel révoque les deux tokens de la session courante.
-      # RÈGLE : aucun endpoint public de gestion des tokens.
+      # BACKEND : Laravel invalide la session serveur et son cookie HttpOnly.
       responses:
         '204': { description: Session fermée }
         '401': { $ref: '#/components/responses/UnauthorizedError' }
@@ -729,7 +766,11 @@ paths:
           description: Contexte courant
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CurrentUser' }
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/SessionPayload' }
         '401': { $ref: '#/components/responses/UnauthorizedError' }
 
   # ----------------------------------------------------------
@@ -821,6 +862,45 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenError' }
         '404': { $ref: '#/components/responses/NotFoundError' }
         '409': { $ref: '#/components/responses/ConflictError' }
+
+  /personnes/{personneId}/photo:
+    parameters:
+      - { $ref: '#/components/parameters/PersonneId' }
+    post:
+      tags: [Personnes]
+      operationId: uploadPersonnePhoto
+      summary: Téléverser la photo de profil d'une personne
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        '200':
+          description: Photo enregistrée; renvoie la personne avec une URL temporaire de lecture
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Personne' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [Personnes]
+      operationId: showPersonnePhoto
+      summary: Lire une photo de profil avec une URL temporaire signée
+      responses:
+        '200':
+          description: Fichier image
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+        '403': { description: URL de lecture invalide ou expirée }
+        '404': { $ref: '#/components/responses/NotFoundError' }
 
   /personnes/{personneId}/departements:
     parameters:
@@ -1553,6 +1633,123 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenError' }
         '404': { $ref: '#/components/responses/NotFoundError' }
         '409': { $ref: '#/components/responses/ConflictError' }
+
+  # ----------------------------------------------------------
+  # ACCUEIL & PROGRAMMATION DES FAMILLES DES DISCIPLES
+  # ----------------------------------------------------------
+  /accueil/indicateurs:
+    get:
+      tags: [Accueil]
+      operationId: getAccueilIndicateurs
+      summary: Lire les indicateurs agrégés de l’accueil
+      description: |
+        Retourne des agrégats calculés par PostgreSQL, sans transmettre les fiches individuelles.
+        Réservé aux comptes ayant le rôle PASTEUR ou CONSEIL_PASTORAL.
+      responses:
+        '200':
+          description: Indicateurs de membres, responsabilités et effectifs par unité
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      totaux:
+                        type: object
+                        properties:
+                          membresEglise: { type: integer }
+                          nouveauxMembresMois: { type: integer }
+                          responsables: { type: integer }
+                          nouveauxResponsablesMois: { type: integer }
+                      repartition:
+                        type: object
+                        properties:
+                          hommes: { type: integer }
+                          femmes: { type: integer }
+                          enfants: { type: integer }
+                      croissance:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            mois: { type: string, pattern: '^\d{4}-\d{2}$', example: '2026-12' }
+                            effectif: { type: integer }
+                      departements:
+                        type: array
+                        items: { $ref: '#/components/schemas/AccueilUniteIndicateur' }
+                      familles:
+                        type: array
+                        items: { $ref: '#/components/schemas/AccueilUniteIndicateur' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+
+  /familles-disciples/programmations:
+    get:
+      tags: [Familles des Disciples]
+      operationId: listProgrammationsFamillesDisciples
+      summary: Lister les familles programmées sur une période
+      parameters:
+        - name: dateDebut
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: dateFin
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Programmations dont le lundi de début est compris dans la période
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProgrammationFamilleDisciple' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /familles-disciples/programmations/{semaineDebut}:
+    put:
+      tags: [Familles des Disciples]
+      operationId: updateProgrammationFamilleDisciple
+      summary: Affecter ou retirer une famille pour une semaine
+      description: La date de début est un lundi. familleId à null retire la programmation; une semaine passée est verrouillée.
+      parameters:
+        - name: semaineDebut
+          in: path
+          required: true
+          schema: { type: string, format: date }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [familleId]
+              properties:
+                familleId: { type: string, format: uuid, nullable: true }
+      responses:
+        '200':
+          description: Programmation enregistrée ou retirée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/ProgrammationFamilleDisciple' }
+                    nullable: true
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   # ----------------------------------------------------------
   # AUDIT — LECTURE SEULE

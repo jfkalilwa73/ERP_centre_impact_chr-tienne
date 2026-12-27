@@ -1,6 +1,7 @@
 import type { AffectationDepartement, Personne } from '@/types'
 import { initials } from './duplicates'
-import { FORMATIONS, STATUT_CIVIL_LABELS, type FicheComplement } from './fiche'
+import { personneDisplayName } from './duplicates'
+import type { FicheComplement } from './fiche'
 
 export type FichePdfModel = {
   personne: Personne
@@ -90,7 +91,7 @@ export function churchLogoSrc() {
 
 export function buildFichePdfHtml(model: FichePdfModel) {
   const { personne, photoSrc, email, sexeLabel, famille, complement, personnes, affectationsActives } = model
-  const fullName = `${personne.prenom} ${personne.nom}`
+  const fullName = personneDisplayName(personne)
   const logoSrc = model.logoSrc ?? churchLogoSrc()
   const photo = photoSrc
     ? `<img class="photo" src="${escapeHtml(photoSrc)}" alt="${escapeHtml(fullName)}" />`
@@ -100,7 +101,7 @@ export function buildFichePdfHtml(model: FichePdfModel) {
     ? `<ul>${complement.liens
         .map((lien) => {
           const proche = personnes.find((item) => item.idPersonne === lien.idPersonne)
-          const nom = proche ? `${proche.prenom} ${proche.nom}` : 'Personne liée'
+          const nom = proche ? personneDisplayName(proche) : 'Personne liée'
           return `<li>${escapeHtml(`${nom} — ${lien.lien}`)}</li>`
         })
         .join('')}</ul>`
@@ -116,10 +117,6 @@ export function buildFichePdfHtml(model: FichePdfModel) {
         })
         .join('')}</ul>`
     : `<p class="empty">Aucune affectation départementale.</p>`
-
-  const formations = FORMATIONS.map((formation) =>
-    field(formation.label, complement.formations[formation.id] ? 'Obtenue' : '—'),
-  ).join('')
 
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -147,16 +144,12 @@ export function buildFichePdfHtml(model: FichePdfModel) {
     </div>
   </section>
   <section>
-    <h2>Détails Civils &amp; Ecclésiastiques</h2>
+    <h2>Informations de la personne</h2>
     <div class="grid">
-      ${field('Statut Civil', complement.statutCivil ? STATUT_CIVIL_LABELS[complement.statutCivil] : '—')}
       ${field('Date de Naissance', personne.dateNaissance ? model.formatDateLong(personne.dateNaissance) : '—')}
       ${field("Date d'Intégration", model.formatDateLong(personne.dateCreation))}
-      ${field('Compétences / Professions', complement.competences || '—')}
       ${field('Sexe', sexeLabel)}
       ${field("Famille d'impact", famille ?? '—')}
-      ${field('Certificat de baptême', complement.certificatBaptemeNom || '—')}
-      ${formations}
     </div>
   </section>
   <section>

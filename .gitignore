@@ -2,13 +2,20 @@
 .env
 .env.local
 .env.production
+frontend/.env
+.cursor/
+backend/.mcp.json
 
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
+.docs/
 
 # OS
 .DS_Store
 Thumbs.db
+# Dependencies
+node_modules/
+.codex-main-fix/

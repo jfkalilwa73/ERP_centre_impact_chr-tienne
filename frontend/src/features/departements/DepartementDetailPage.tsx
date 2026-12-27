@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, User, UserPlus, UserRound, Users } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -7,67 +7,72 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { useAccessScope } from '@/features/auth/accessScope'
+import { useUnitPageAccess } from '@/features/auth/unitPageAccess'
 import { usePersonnes, usePersonnesAffectations } from '@/features/personnes/hooks'
 import { cn } from '@/lib/cn'
 import { PERMISSIONS } from '@/lib/permissions'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import type { AffectationDepartement, Personne } from '@/types'
-import { ActivitesPanel } from './ActivitesPanel'
-import { getActivitesVersion, listActivites, subscribeActivites } from './activites'
 import { DepartementBanner } from './banner'
-import { BudgetCards } from './BudgetCards'
+import { ChartPanel, EvolutionMembresChart } from './charts'
+import { ActivitesPanel } from './ActivitesPanel'
 import { BudgetPanel } from './BudgetPanel'
-import { ChartPanel, EvolutionActivitesChart, EvolutionMembresChart, PresenceMembresChart } from './charts'
 import { EquipePanel } from './EquipePanel'
-import { evolutionActivites, evolutionDepartement } from './evolution'
-import { tauxPresenceMembres } from './presence'
-import {
-  useAssignPersonneDepartement,
-  useDepartement,
-  useDepartements,
-  useUnassignPersonneDepartement,
-} from './hooks'
+import { IntegrationAccueilPanel } from './IntegrationAccueilPanel'
+import { evolutionDepartement } from './evolution'
+import { useAssignPersonneDepartement, useDepartement, useDepartements, useUnassignPersonneDepartement } from './hooks'
 import { DepartementLoading } from './loading'
 import { personneName } from './personneName'
+import { getActivitesVersion, listActivites, subscribeActivites } from './activites'
 import { RapportsPanel } from './RapportsPanel'
 import { isLeadershipRole, roleDepartement, ROLES_EQUIPE, type RoleDepartement } from './roles'
 import { StatCard } from './StatCard'
+import { ForbiddenPage } from '@/pages/ForbiddenPage'
+import { PilotageSyncGate } from '@/features/pilotage/PilotageSyncGate'
+import { usePilotageSyncStatus } from '@/features/pilotage/status'
 
 const TABS = [
-  { id: 'tableau', label: 'Tableau de bord' },
+  { id: 'tableau', label: 'Synthèse' },
   { id: 'membres', label: 'Membres' },
-  { id: 'activites', label: 'Activités' },
+  { id: 'activites', label: 'Activités', permission: PERMISSIONS.ACTIVITES_READ },
   { id: 'budget', label: 'Budget', permission: PERMISSIONS.BUDGET_READ },
   { id: 'rapports', label: 'Rapports', permission: PERMISSIONS.RAPPORTS_READ },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
 
+function ongletInitial(valeur: string | null): TabId {
+  if (valeur === 'membres' || valeur === 'activites' || valeur === 'budget' || valeur === 'rapports') {
+    return valeur
+  }
+  return 'tableau'
+}
+
 export function DepartementDetailPage() {
   const { departementId } = useParams<{ departementId: string }>()
-  const [tab, setTab] = useState<TabId>('tableau')
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<TabId>(() => ongletInitial(searchParams.get('onglet')))
   const [assignOpen, setAssignOpen] = useState(false)
   const [membreSearch, setMembreSearch] = useState('')
   const [roleDraft, setRoleDraft] = useState<RoleDepartement>('Responsable')
   const [selectedPersonneId, setSelectedPersonneId] = useState('')
 
-  useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
-
   const user = useCurrentUser()
   const permissions = user?.permissions ?? []
-  const { isScoped, ledDepartementIds } = useAccessScope()
+  const { isScoped } = useAccessScope()
+  const pilotageStatus = usePilotageSyncStatus()
+  const pageAccess = useUnitPageAccess('departement', departementId, user?.personne.idPersonne)
   const canManageDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE)
 
   const departementQuery = useDepartement(departementId)
-  const destinatairesQuery = useDepartements(
-    { page: 1, limit: 100 },
-    permissions.includes(PERMISSIONS.RAPPORTS_READ) ||
-      permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) ||
-      permissions.includes(PERMISSIONS.BUDGET_REQUEST) ||
-      permissions.includes(PERMISSIONS.ACTIVITES_CREATE),
-  )
   const personnesQuery = usePersonnes({ page: 1, limit: 100 })
   const personnes = personnesQuery.data?.data ?? []
+  const rapportDestinationsQuery = useDepartements(
+    { page: 1, limit: 100 },
+    !isScoped && permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) && permissions.includes(PERMISSIONS.RAPPORTS_CREATE),
+  )
+  useSyncExternalStore(subscribeActivites, getActivitesVersion, getActivitesVersion)
+  const activites = departementId ? listActivites(departementId) : []
   const personneIds = useMemo(() => personnes.map((personne) => personne.idPersonne), [personnes])
   const affectationQueries = usePersonnesAffectations(personneIds, false)
 
@@ -100,37 +105,26 @@ export function DepartementDetailPage() {
     (affectation) =>
       affectation.idPersonne === user?.personne.idPersonne && isLeadershipRole(affectation.fonction),
   )
-  const auteur = user
-    ? { idPersonne: user.personne.idPersonne, nom: `${user.personne.prenom} ${user.personne.nom}` }
-    : undefined
-  const destList = destinatairesQuery.data?.data.filter((item) => item.actif) ?? []
-  const destinataires = destList.length
-    ? destList.map((item) => ({ idDepartement: item.idDepartement, nom: item.nom }))
-    : departementId && departementQuery.data
-      ? [{ idDepartement: departementId, nom: departementQuery.data.nom }]
-      : []
-  const canAssign = leadsHere || (canManageDepartements && !isScoped)
   const canManageEquipe = useHasPermission(PERMISSIONS.EQUIPES_MANAGE) || leadsHere
-  const canWriteActivites =
-    useHasPermission(PERMISSIONS.ACTIVITES_CREATE) ||
-    useHasPermission(PERMISSIONS.ACTIVITES_UPDATE) ||
-    leadsHere
-  const canRequestBudget = useHasPermission(PERMISSIONS.BUDGET_REQUEST)
-  const canWriteRapports =
-    useHasPermission(PERMISSIONS.RAPPORTS_CREATE) ||
-    useHasPermission(PERMISSIONS.OBJECTIFS_MANAGE) ||
-    leadsHere
-  const visibleTabs = TABS.filter((item) => !('permission' in item) || permissions.includes(item.permission))
-  const activites = departementId ? listActivites(departementId) : []
+  const canAssign = canManageEquipe || (canManageDepartements && !isScoped)
+  const visibleTabs = TABS.filter((item) =>
+    pageAccess.canView(item.id, !('permission' in item) || permissions.includes(item.permission)),
+  )
+  const activeTab = visibleTabs.some((item) => item.id === tab) ? tab : visibleTabs[0]?.id
   const evolution = evolutionDepartement(allAffectations)
-  const evolutionActs = evolutionActivites(activites)
-  const tauxPresence = tauxPresenceMembres(activites)
   const chef = membres.find((item) => roleDepartement(item.affectation.fonction) === 'Chef')
   const superviseur = membres.find((item) => roleDepartement(item.affectation.fonction) === 'Superviseur')
   const hommes = membres.filter((item) => item.personne.sexe === 'M').length
   const femmes = membres.filter((item) => item.personne.sexe === 'F').length
-  const activitesFaites = activites.filter((item) => item.statut === 'faite').length
-  const activitesPlanifiees = activites.filter((item) => item.statut === 'planifiee').length
+  const activitesPlanifiees = activites
+    .filter((item) => item.statut === 'planifiee')
+    .sort((left, right) => left.date.localeCompare(right.date))
+    .slice(0, 5)
+  const pilotageReadReady = pilotageStatus.state === 'synced' || pilotageStatus.state === 'saving'
+  const canWriteActivites = permissions.includes(PERMISSIONS.ACTIVITES_CREATE) || permissions.includes(PERMISSIONS.ACTIVITES_UPDATE)
+  const auteur = user
+    ? { idPersonne: user.personne.idPersonne, nom: personneName(user.personne) }
+    : undefined
 
   const candidats = personnes.filter((personne) => {
     if (actives.some((affectation) => affectation.idPersonne === personne.idPersonne)) return false
@@ -166,6 +160,8 @@ export function DepartementDetailPage() {
     void applyRole(selectedPersonneId, roleDraft)
   }
 
+  if (!activeTab) return <ForbiddenPage />
+
   if (departementQuery.isLoading) {
     return (
       <div className="flex flex-col gap-6">
@@ -180,6 +176,18 @@ export function DepartementDetailPage() {
         )}
         <DepartementLoading label="Chargement du département…" />
       </div>
+    )
+  }
+
+  if (pageAccess.isLoading) {
+    return <DepartementLoading label="Vérification des accès du département…" />
+  }
+
+  if (pageAccess.error) {
+    return (
+      <Alert variant="error" title="Impossible de vérifier les accès du département">
+        {pageAccess.error instanceof Error ? pageAccess.error.message : 'Rechargez la page ou contactez un administrateur.'}
+      </Alert>
     )
   }
 
@@ -248,10 +256,10 @@ export function DepartementDetailPage() {
             key={item.id}
             type="button"
             role="tab"
-            aria-selected={tab === item.id}
+            aria-selected={activeTab === item.id}
             className={cn(
               '-mb-px border-b-2 pb-3 text-sm font-medium',
-              tab === item.id
+              activeTab === item.id
                 ? 'border-gerbe-or text-slate-900'
                 : 'border-transparent text-slate-500 hover:text-slate-800',
             )}
@@ -262,9 +270,9 @@ export function DepartementDetailPage() {
         ))}
       </div>
 
-      {tab === 'tableau' && (
+      {activeTab === 'tableau' && (
         <div className="flex flex-col gap-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <StatCard
               label="Membres affectés"
               value={actives.length}
@@ -286,87 +294,108 @@ export function DepartementDetailPage() {
             />
             <StatCard
               label="Activités"
-              value={activites.length}
-              hint={`${activitesFaites} réalisées · ${activitesPlanifiees} planifiées`}
+              value={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? activites.length : '—'}
+              hint={pilotageReadReady && permissions.includes(PERMISSIONS.ACTIVITES_READ) ? 'Enregistrées dans AOC' : 'Accès ou données indisponibles'}
               icon={CalendarDays}
             />
           </div>
-
-          {departementId && permissions.includes(PERMISSIONS.BUDGET_READ) && (
-            <BudgetCards departementId={departementId} />
-          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             <ChartPanel title="Évolution du département" hint="Affectations et retraits sur les 12 derniers mois.">
               <EvolutionMembresChart data={evolution} />
             </ChartPanel>
-            <ChartPanel title="Évolution des activités" hint="Activités planifiées et réalisées chaque mois.">
-              <EvolutionActivitesChart data={evolutionActs} />
-            </ChartPanel>
-            <div className="md:col-span-2">
-              <ChartPanel
-                title="Taux de présence des membres"
-                hint="Selon les comptes rendus des activités réalisées."
-                bodyClassName="h-auto min-h-52"
-              >
-                <PresenceMembresChart data={tauxPresence} />
-              </ChartPanel>
-            </div>
+            {permissions.includes(PERMISSIONS.ACTIVITES_READ) && (
+              <div className="md:col-span-2">
+              <PilotageSyncGate>
+                <section className="rounded-xl border border-slate-200 bg-white p-5">
+                  <h2 className="text-sm font-semibold text-slate-900">Activités planifiées</h2>
+                  {activitesPlanifiees.length ? (
+                    <ul className="mt-3 divide-y divide-slate-100">
+                      {activitesPlanifiees.map((item) => (
+                        <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                          <span className="font-medium text-slate-800">{item.titre}</span>
+                          <span className="text-slate-500">
+                            {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(new Date(item.date))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-slate-500">Aucune activité planifiée pour le moment.</p>
+                  )}
+                </section>
+              </PilotageSyncGate>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {tab === 'membres' && departementId && (
-        <EquipePanel
-          departementId={departementId}
-          membres={membres}
-          canAssign={canAssign}
-          canManage={canManageEquipe}
-          isScoped={isScoped}
-          busy={busy}
-          unassigningId={
-            unassignMutation.isPending ? unassignMutation.variables?.personneId : undefined
-          }
-          onApplyRole={(personneId, role) => void applyRole(personneId, role)}
-          onUnassign={(personneId) =>
-            unassignMutation.mutate({
-              personneId,
-              departementId: departement.idDepartement,
-            })
-          }
-        />
+      {activeTab === 'membres' && departementId && (
+        <>
+          <EquipePanel
+            membres={membres}
+            canAssign={canAssign}
+            isScoped={isScoped}
+            busy={busy}
+            unassigningId={
+              unassignMutation.isPending ? unassignMutation.variables?.personneId : undefined
+            }
+            onApplyRole={(personneId, role) => void applyRole(personneId, role)}
+            onUnassign={(personneId) =>
+              unassignMutation.mutate({
+                personneId,
+                departementId: departement.idDepartement,
+              })
+            }
+          />
+          <IntegrationAccueilPanel
+            departementId={departement.idDepartement}
+            departementNom={departement.nom}
+            canConfigure={canManageDepartements && !isScoped}
+          />
+        </>
       )}
 
-      {tab === 'activites' && departementId && (
-        <ActivitesPanel
-          departementId={departementId}
-          nomDepartement={departement.nom}
-          activites={activites}
-          membres={membres.map((item) => item.personne)}
-          canWrite={canWriteActivites}
-          auteur={auteur}
-        />
+      {activeTab === 'activites' && departementId && (
+        <PilotageSyncGate>
+          <ActivitesPanel
+            departementId={departement.idDepartement}
+            nomDepartement={departement.nom}
+            activites={activites}
+            membres={membres.map((item) => item.personne)}
+            canWrite={canWriteActivites}
+            auteur={auteur}
+          />
+        </PilotageSyncGate>
       )}
 
-      {tab === 'budget' && departementId && (
-        <BudgetPanel
-          departementId={departementId}
-          nomDepartement={departement.nom}
-          canRequest={canRequestBudget}
-          auteur={auteur}
-        />
+      {activeTab === 'budget' && departementId && (
+        <PilotageSyncGate>
+          <BudgetPanel
+            departementId={departement.idDepartement}
+            nomDepartement={departement.nom}
+            canRequest={permissions.includes(PERMISSIONS.BUDGET_REQUEST)}
+            auteur={auteur}
+          />
+        </PilotageSyncGate>
       )}
 
-      {tab === 'rapports' && departementId && (
-        <RapportsPanel
-          departementId={departementId}
-          nomDepartement={departement.nom}
-          destinataires={destinataires}
-          canWrite={canWriteRapports}
-          canConsolidate={permissions.includes(PERMISSIONS.RAPPORTS_CONSOLIDATE)}
-          consolidationIds={ledDepartementIds.length ? ledDepartementIds : [departementId]}
-          auteur={auteur}
-        />
+      {activeTab === 'rapports' && departementId && (
+        <PilotageSyncGate>
+          <RapportsPanel
+            departementId={departement.idDepartement}
+            nomDepartement={departement.nom}
+            destinataires={[
+              { idUnite: departement.idDepartement, nom: departement.nom },
+              ...(isScoped ? [] : (rapportDestinationsQuery.data?.data ?? [])
+                .filter((item) => item.idDepartement !== departement.idDepartement)
+                .map((item) => ({ idUnite: item.idDepartement, nom: item.nom }))),
+            ]}
+            canWrite={permissions.includes(PERMISSIONS.RAPPORTS_CREATE)}
+            auteur={auteur}
+          />
+        </PilotageSyncGate>
       )}
 
       {(assignMutation.isError || unassignMutation.isError) && (

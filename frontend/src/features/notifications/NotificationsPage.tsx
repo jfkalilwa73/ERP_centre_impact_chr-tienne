@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { Link } from 'react-router-dom'
 import { Search, Trash2 } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -20,6 +21,7 @@ import {
 import { personneKeys } from '@/features/personnes/hooks'
 import { errorId } from '@/lib/form'
 import { ROLE_CODES } from '@/lib/roleCodes'
+import { showSuccessFeedback } from '@/lib/successFeedback'
 import { suggestedEgliseEmail } from './email'
 import {
   canReplyCirculation,
@@ -43,11 +45,11 @@ import { useSyncAlertes } from './useUnreadDemandes'
 import {
   deleteDemande,
   getDemandesVersion,
-  listDemandes,
   markDemandesLues,
   refuserDemandeSuperviseur,
   subscribeDemandes,
   traiterDemandeSuperviseur,
+  visibleDemandesPour,
   type DemandeSuperviseur,
 } from './store'
 
@@ -76,7 +78,7 @@ function statutLabel(statut: DemandeSuperviseur['statut']) {
 
 export function NotificationsPage() {
   const queryClient = useQueryClient()
-  const { user, isAdmin, isPasteur, isDge, chefDepartementIds, superviseurDepartementIds } = useInboxScope()
+  const { user, isAdmin, isPasteur, isDge, isConseilPastoral, isGestionPersonnes, chefDepartementIds, superviseurDepartementIds } = useInboxScope()
   const canTreat = isAdmin
   useSyncAlertes()
   useSyncExternalStore(subscribeDemandes, getDemandesVersion, getDemandesVersion)
@@ -91,15 +93,16 @@ export function NotificationsPage() {
   const [departementFiltre, setDepartementFiltre] = useState('')
 
   const inboxFilter = { q: recherche, kind: typeFiltre, departement: departementFiltre }
-  const demandesBrutes = listDemandes().filter((demande) =>
-    canTreat ? true : demande.idDemandeur === user?.personne.idPersonne,
-  )
+  const idPersonne = user?.personne.idPersonne
+  const demandesBrutes = visibleDemandesPour(idPersonne, canTreat)
   const circulationsBrutes = user
     ? visibleCirculations({
         idPersonne: user.personne.idPersonne,
         isAdmin,
         isPasteur,
         isDge,
+        isConseilPastoral,
+        isGestionPersonnes,
         superviseurDepartementIds,
         chefDepartementIds,
       })
@@ -183,10 +186,13 @@ export function NotificationsPage() {
         fonction: selected.roleCible,
       })
 
-      traiterDemandeSuperviseur(selected.id, email)
+      if (!traiterDemandeSuperviseur(selected.id, email)) {
+        throw new Error('La demande a déjà été traitée ou ne peut plus être modifiée.')
+      }
       setSelected(null)
       void queryClient.invalidateQueries({ queryKey: personneKeys.affectations(selected.idPersonneCible) })
       void queryClient.invalidateQueries({ queryKey: ['comptes'] })
+      showSuccessFeedback('Le compte a été créé et la demande traitée avec succès.')
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Traitement impossible.')
     } finally {
@@ -202,7 +208,7 @@ export function NotificationsPage() {
 
   const onReply = (id: string) => {
     if (!user) return
-    repondreCirculation(
+    const sent = repondreCirculation(
       id,
       {
         texte: reponses[id] ?? '',
@@ -211,14 +217,18 @@ export function NotificationsPage() {
       },
       chefDepartementIds,
     )
+    if (!sent) return
     setReponses((current) => ({ ...current, [id]: '' }))
+    showSuccessFeedback('Votre réponse a bien été envoyée.')
   }
 
   const onClearAll = () => {
-    deleteCirculations(circulationsBrutes.map((item) => item.id))
+    if (!idPersonne) return
+    let removed = deleteCirculations(circulationsBrutes.map((item) => item.id), idPersonne)
     demandes.forEach((demande) => {
-      if (demande.statut !== 'en_attente') deleteDemande(demande.id)
+      if (demande.statut !== 'en_attente' && deleteDemande(demande.id, idPersonne)) removed = true
     })
+    if (removed) showSuccessFeedback('Les notifications ont bien été supprimées.')
   }
 
   return (
@@ -298,7 +308,11 @@ export function NotificationsPage() {
                       size="sm"
                       className="text-slate-500 hover:bg-red-50 hover:text-red-700"
                       aria-label={`Supprimer ${item.titre}`}
-                      onClick={() => deleteCirculation(item.id)}
+                      onClick={() => {
+                        if (idPersonne && deleteCirculation(item.id, idPersonne)) {
+                          showSuccessFeedback('La notification a bien été supprimée.')
+                        }
+                      }}
                     >
                       <Trash2 className="size-4" aria-hidden="true" />
                     </Button>
@@ -308,6 +322,9 @@ export function NotificationsPage() {
                     {formatDate(item.dateCreation)}
                   </p>
                   <p className="mt-2 text-sm text-slate-600">{item.description}</p>
+                  {item.sourceKey?.startsWith('nouvelle-adhesion:') && isGestionPersonnes && (
+                    <Link to="/personnes" className="mt-3 inline-flex text-sm font-semibold text-brand-700 underline underline-offset-2">Ouvrir le répertoire Personnes</Link>
+                  )}
                   {item.reponses.length > 0 && (
                     <ul className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3">
                       {item.reponses.map((reponse) => (
@@ -404,7 +421,11 @@ export function NotificationsPage() {
                           size="sm"
                           variant="ghost"
                           className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                          onClick={() => refuserDemandeSuperviseur(demande.id)}
+                          onClick={() => {
+                            if (refuserDemandeSuperviseur(demande.id)) {
+                              showSuccessFeedback('La demande a bien été refusée.')
+                            }
+                          }}
                         >
                           Refuser
                         </Button>
@@ -416,7 +437,11 @@ export function NotificationsPage() {
                         size="sm"
                         className="text-slate-500 hover:bg-red-50 hover:text-red-700"
                         aria-label={`Supprimer la demande ${demande.nomCible}`}
-                        onClick={() => deleteDemande(demande.id)}
+                        onClick={() => {
+                          if (idPersonne && deleteDemande(demande.id, idPersonne)) {
+                            showSuccessFeedback('La demande a bien été supprimée.')
+                          }
+                        }}
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
                       </Button>

@@ -15,6 +15,24 @@ describe('navigation authentifiée', () => {
     await seConnecter(user)
 
     expect(await screen.findByRole('heading', { name: /Bonjour Jean/ })).toBeTruthy()
+    expect(await screen.findByText("Le tableau de bord de l'église.")).toBeTruthy()
+    expect(await screen.findByRole('progressbar', { name: 'Préparation des cultes' })).toBeTruthy()
+    expect(await screen.findByText('Offrandes')).toBeTruthy()
+    expect(await screen.findByText('Dîmes')).toBeTruthy()
+    expect(await screen.findByText("Membres de l'église")).toBeTruthy()
+    expect(await screen.findByText('Responsables')).toBeTruthy()
+    expect((await screen.findAllByRole('link', { name: /Département Louange/ })).length).toBeGreaterThan(1)
+    expect((await screen.findAllByRole('link', { name: /Bâtisseurs/ })).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/ce mois|% des membres|En hausse/).length).toBeGreaterThan(0)
+    expect(await screen.findByRole('heading', { name: 'Répartition des membres' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: "Croissance de l'église" })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: /Préparation du culte/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Compléter la préparation' })).toBeTruthy()
+    expect(screen.queryByText("Aucun département n'a encore de point à cocher pour le culte.")).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Contributions mensuelles' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: "Cartographie des familles d'impact" })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Notifications' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: /Calendrier des activités/ })).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: 'Ouvrir le menu' }))
     expect(screen.queryByRole('link', { name: 'Sites' })).toBeNull()
@@ -40,9 +58,7 @@ describe('navigation authentifiée', () => {
     await user.click(screen.getByRole('button', { name: 'Se connecter' }))
 
     expect(await screen.findByText('Saisissez une adresse e-mail valide.')).toBeTruthy()
-    expect(
-      screen.getByText('Le mot de passe doit contenir au moins 8 caractères.'),
-    ).toBeTruthy()
+    expect(screen.queryByText('Le mot de passe doit contenir au moins 8 caractères.')).toBeNull()
   })
 
   it('ramène à la page de connexion après une déconnexion', async () => {

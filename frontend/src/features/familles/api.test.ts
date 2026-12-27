@@ -36,7 +36,6 @@ describe("API familles d'impact", () => {
     const created = await createFamille({
       code: 'ESPERANCE',
       nom: 'Espérance',
-      zone: 'Ouest',
       actif: true,
     })
 

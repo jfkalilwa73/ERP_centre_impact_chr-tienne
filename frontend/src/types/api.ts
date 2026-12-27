@@ -98,6 +98,26 @@ export interface paths {
         patch: operations["updatePersonne"];
         trace?: never;
     };
+    "/personnes/{personneId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personneId: components["parameters"]["PersonneId"];
+            };
+            cookie?: never;
+        };
+        /** Lire une photo de profil avec une URL temporaire signée */
+        get: operations["showPersonnePhoto"];
+        put?: never;
+        /** Téléverser la photo de profil d'une personne */
+        post: operations["uploadPersonnePhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/personnes/{personneId}/departements": {
         parameters: {
             query?: never;
@@ -517,6 +537,64 @@ export interface paths {
         patch: operations["updateFamille"];
         trace?: never;
     };
+    "/accueil/indicateurs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lire les indicateurs agrégés de l’accueil
+         * @description Retourne des agrégats calculés par PostgreSQL, sans transmettre les fiches individuelles.
+         *     Réservé aux comptes ayant le rôle PASTEUR ou CONSEIL_PASTORAL.
+         */
+        get: operations["getAccueilIndicateurs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/familles-disciples/programmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lister les familles programmées sur une période */
+        get: operations["listProgrammationsFamillesDisciples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/familles-disciples/programmations/{semaineDebut}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Affecter ou retirer une famille pour une semaine
+         * @description La date de début est un lundi. familleId à null retire la programmation; une semaine passée est verrouillée.
+         */
+        put: operations["updateProgrammationFamilleDisciple"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit-logs": {
         parameters: {
             query?: never;
@@ -571,6 +649,8 @@ export interface components {
             details?: Record<string, never>[];
             /** @example req_01JABCXYZ */
             requestId?: string;
+            /** @example 60 */
+            retryAfterSeconds?: number;
         };
         Pagination: {
             /** @example 1 */
@@ -579,6 +659,22 @@ export interface components {
             limit: number;
             /** @example 42 */
             total: number;
+        };
+        AccueilUniteIndicateur: {
+            /** Format: uuid */
+            id: string;
+            effectif: number;
+            entreesMois: number;
+        };
+        ProgrammationFamilleDisciple: {
+            /**
+             * Format: date
+             * @description Lundi de la semaine programmée
+             */
+            semaineDebut: string;
+            /** Format: uuid */
+            familleId: string;
+            familleNom: string;
         };
         LoginRequest: {
             /**
@@ -590,28 +686,26 @@ export interface components {
              * Format: password
              * @example SecurePass123!
              */
-            motDePasse: string;
+            password: string;
         };
         LoginResponse: {
-            /** @description JWT de type `access`, valable 1 heure. */
-            accessToken: string;
-            /** @description Jeton de type `refresh`, valable 7 jours et traité par Laravel. */
-            refreshToken: string;
-            /** @default Bearer */
-            tokenType: string;
+            data: components["schemas"]["SessionPayload"];
+        };
+        SessionPayload: {
+            /** @example 1 */
+            id: number;
+            /** @example Administrateur fonctionnel */
+            name: string;
             /**
-             * @description Durée de vie de l'access token en secondes.
-             * @example 3600
-             * @enum {integer}
+             * Format: email
+             * @example admin@eglise.org
              */
-            accessTokenExpiresIn: 3600;
-            /**
-             * @description Durée de vie du refresh token en secondes.
-             * @example 604800
-             * @enum {integer}
-             */
-            refreshTokenExpiresIn: 604800;
-            utilisateur: components["schemas"]["CurrentUser"];
+            email: string;
+            statut: components["schemas"]["CompteStatut"];
+            permissions: string[];
+            compte: components["schemas"]["Compte"];
+            personne: components["schemas"]["Personne"];
+            roles: components["schemas"]["Role"][];
         };
         CurrentUser: {
             compte: components["schemas"]["Compte"];
@@ -624,6 +718,8 @@ export interface components {
             nom: string;
             /** @example Jean */
             prenom: string;
+            /** @example Mbuyi */
+            postnom?: string;
             /**
              * Format: date
              * @example 1995-08-12
@@ -645,6 +741,7 @@ export interface components {
         PersonneUpdate: {
             nom?: string;
             prenom?: string;
+            postnom?: string;
             /** Format: date */
             dateNaissance?: string;
             /** @enum {string} */
@@ -692,7 +789,7 @@ export interface components {
             email?: string;
             /**
              * Format: password
-             * @description Présent seulement si l’administrateur réinitialise l’accès.
+             * @description Si renseigné
              */
             motDePasse?: string;
             statut?: components["schemas"]["CompteStatut"];
@@ -725,7 +822,10 @@ export interface components {
             pagination: components["schemas"]["Pagination"];
         };
         RoleCreate: {
-            /** @example ADMIN_FONCTIONNEL */
+            /**
+             * @description Code du rôle. Référence métier du cahier des charges : ADMIN_FONCTIONNEL, ADMIN_TECHNIQUE, PASTEUR, CONSEIL_PASTORAL, MEMBRE_DGE, SUPERVISEUR, CHEF_DEPARTEMENT, RESPONSABLE_PROJETS, FINANCE_COMPTABLE, CAISSIER, RH, ACHATS, LOGISTIQUE, PROTOCOLE_PASTEUR, AUDIT_COMPLIANCE, SECRETARIAT, ARCHIVISTE, TECHNICIEN, BENEVOLE, MEMBRE. Une personne peut cumuler plusieurs rôles ; les permissions s'additionnent sans lever les restrictions de confidentialité (notes pastorales, salaires). SUPERVISEUR : au-dessus des chefs, uniquement les départements affectés sauf permission explicite supplémentaire (consultation équipes, activités, objectifs, budgets, projets, rapports, consolidation, performances, demandes, alertes). CHEF_DEPARTEMENT : équipe, activités, demandes, objectifs, budget, projets et rapports de son département uniquement.
+             * @example ADMIN_FONCTIONNEL
+             */
             code: string;
             /** @example Administrateur fonctionnel */
             nom: string;
@@ -901,18 +1001,40 @@ export interface components {
             code: string;
             /** @example Bâtisseurs */
             nom: string;
-            /** @example Nord */
-            zone?: string;
+            /** Format: double */
+            latitude?: number | null;
+            /** Format: double */
+            longitude?: number | null;
             description?: string;
             /** @default true */
             actif: boolean;
+            /** Format: uuid */
+            responsableId?: string | null;
+            /** Format: uuid */
+            adjointId?: string | null;
+            capaciteMax?: number | null;
+            jourReunion?: string | null;
+            /** @example 18:30 */
+            heureReunion?: string | null;
+            lieuReunion?: string | null;
         };
         FamilleImpactUpdate: {
             code?: string;
             nom?: string;
-            zone?: string;
+            /** Format: double */
+            latitude?: number | null;
+            /** Format: double */
+            longitude?: number | null;
             description?: string;
             actif?: boolean;
+            /** Format: uuid */
+            responsableId?: string | null;
+            /** Format: uuid */
+            adjointId?: string | null;
+            capaciteMax?: number | null;
+            jourReunion?: string | null;
+            heureReunion?: string | null;
+            lieuReunion?: string | null;
         };
         FamilleImpact: components["schemas"]["FamilleImpactCreate"] & {
             /** Format: uuid */
@@ -1062,8 +1184,25 @@ export interface operations {
                 };
             };
             401: components["responses"]["UnauthorizedError"];
-            403: components["responses"]["ForbiddenError"];
+            /** @description Compte suspendu ou désactivé */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             422: components["responses"]["ValidationError"];
+            /** @description Compte temporairement bloqué ; retryAfterSeconds indique le délai restant */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     logout: {
@@ -1100,7 +1239,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CurrentUser"];
+                    "application/json": {
+                        data: components["schemas"]["SessionPayload"];
+                    };
                 };
             };
             401: components["responses"]["UnauthorizedError"];
@@ -1235,6 +1376,70 @@ export interface operations {
                 };
             };
             403: components["responses"]["ForbiddenError"];
+            404: components["responses"]["NotFoundError"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    showPersonnePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personneId: components["parameters"]["PersonneId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fichier image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                    "image/webp": unknown;
+                };
+            };
+            /** @description URL de lecture invalide ou expirée */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundError"];
+        };
+    };
+    uploadPersonnePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personneId: components["parameters"]["PersonneId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    photo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Photo enregistrée; renvoie la personne avec une URL temporaire de lecture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Personne"];
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
             404: components["responses"]["NotFoundError"];
             422: components["responses"]["ValidationError"];
         };
@@ -2363,6 +2568,111 @@ export interface operations {
             403: components["responses"]["ForbiddenError"];
             404: components["responses"]["NotFoundError"];
             409: components["responses"]["ConflictError"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    getAccueilIndicateurs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Indicateurs de membres, responsabilités et effectifs par unité */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            totaux?: {
+                                membresEglise?: number;
+                                nouveauxMembresMois?: number;
+                                responsables?: number;
+                                nouveauxResponsablesMois?: number;
+                            };
+                            repartition?: {
+                                hommes?: number;
+                                femmes?: number;
+                                enfants?: number;
+                            };
+                            croissance?: {
+                                /** @example 2026-12 */
+                                mois?: string;
+                                effectif?: number;
+                            }[];
+                            departements?: components["schemas"]["AccueilUniteIndicateur"][];
+                            familles?: components["schemas"]["AccueilUniteIndicateur"][];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+        };
+    };
+    listProgrammationsFamillesDisciples: {
+        parameters: {
+            query: {
+                dateDebut: string;
+                dateFin: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Programmations dont le lundi de début est compris dans la période */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ProgrammationFamilleDisciple"][];
+                    };
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    updateProgrammationFamilleDisciple: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                semaineDebut: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    familleId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Programmation enregistrée ou retirée */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: components["schemas"]["ProgrammationFamilleDisciple"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
             422: components["responses"]["ValidationError"];
         };
     };

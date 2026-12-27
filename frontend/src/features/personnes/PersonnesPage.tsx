@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, BadgeCheck, ChartColumn, Eye, Plus, Search, UserPlus, Users } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
+import { ChargementCentre } from '@/components/ui/Chargement'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
@@ -11,13 +12,14 @@ import { useAssignPersonneFamille, useFamilles } from '@/features/familles/hooks
 import { cn } from '@/lib/cn'
 import { PERMISSIONS } from '@/lib/permissions'
 import { useHasPermission } from '@/stores/authStore'
+import type { PersonneStatut } from '@/types'
 import { PersonneFormDialog } from './PersonneFormDialog'
 import {
   countDuplicateProfiles,
   duplicateReasonLabels,
   findDuplicateGroups,
   isThisMonth,
-  matchesPersonneSearch,
+  personneDisplayName,
 } from './duplicates'
 import { activeFamilleId, familleById, familleLabel } from './familles'
 import { useCreatePersonne, usePersonnes, usePersonnesAffectations, usePersonnesFamilles } from './hooks'
@@ -26,7 +28,22 @@ import { PersonneAvatar } from './PersonneAvatar'
 import { toPersonneCreate, type PersonneEditFormValues } from './schema'
 
 const PAGE_SIZE = 20
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 const CATALOG_LIMIT = 100
+
+function pagesAutour(page: number, totalPages: number): (number | '…')[] {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1)
+  const pages = new Set<number>([1, totalPages, page - 1, page, page + 1])
+  const triees = [...pages].filter((item) => item >= 1 && item <= totalPages).sort((a, b) => a - b)
+  const result: (number | '…')[] = []
+  let precedent: number | undefined
+  for (const item of triees) {
+    if (precedent !== undefined && item - precedent > 1) result.push('…')
+    result.push(item)
+    precedent = item
+  }
+  return result
+}
 
 function formatStat(value: number) {
   return new Intl.NumberFormat('fr-FR').format(value)
@@ -40,7 +57,7 @@ function StatCard({
   accent = false,
 }: {
   label: string
-  value: number
+  value: number | null
   hint: string
   icon: typeof Users
   accent?: boolean
@@ -66,14 +83,14 @@ function StatCard({
         </span>
       </div>
       <p className={cn('mt-3 text-3xl font-semibold tracking-tight', accent ? 'text-white' : 'text-slate-900')}>
-        {formatStat(value)}
+        {value === null ? '—' : formatStat(value)}
       </p>
       <p className={cn('mt-3 text-sm', accent ? 'text-white/80' : 'text-emerald-600')}>{hint}</p>
     </section>
   )
 }
 
-function QualityCard({ value }: { value: number }) {
+function QualityCard({ value }: { value: number | null }) {
   return (
     <section className="rounded-none border border-slate-100 bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
       <div className="flex items-start justify-between gap-3">
@@ -82,20 +99,26 @@ function QualityCard({ value }: { value: number }) {
           <ChartColumn className="size-4" aria-hidden="true" />
         </span>
       </div>
-      <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">{value}%</p>
-      <div
-        className="mt-5 h-1.5 bg-slate-100"
-        role="progressbar"
-        aria-label="Qualité des données"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={value}
-      >
+      <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">
+        {value === null ? '—' : `${value}%`}
+      </p>
+      {value === null ? (
+        <p className="mt-3 text-xs text-slate-500">Calcul global requis par l’API.</p>
+      ) : (
         <div
-          className="h-full bg-brand-500 transition-[width] duration-500"
-          style={{ width: `${value}%` }}
-        />
-      </div>
+          className="mt-5 h-1.5 bg-slate-100"
+          role="progressbar"
+          aria-label="Qualité des données"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={value}
+        >
+          <div
+            className="h-full bg-brand-500 transition-[width] duration-500"
+            style={{ width: `${value}%` }}
+          />
+        </div>
+      )}
     </section>
   )
 }
@@ -107,20 +130,31 @@ export function PersonnesPage() {
   const [departementFilter, setDepartementFilter] = useState('')
   const [familleFilter, setFamilleFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [formOpen, setFormOpen] = useState(false)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
+  const [formError, setFormError] = useState<string>()
+  const [operationError, setOperationError] = useState<string>()
+  const hasUnitFilter = Boolean(departementFilter || familleFilter)
 
   const canCreate = useHasPermission(PERMISSIONS.MEMBRES_CREATE)
   const canReadDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_READ)
   const canReadFamilles = useHasPermission(PERMISSIONS.FAMILLES_READ)
 
   const catalogQuery = usePersonnes({ page: 1, limit: CATALOG_LIMIT })
+  const currentQuery = usePersonnes({
+    page,
+    limit: pageSize,
+    q: submittedSearch || undefined,
+    statut: (statutFilter || undefined) as PersonneStatut | undefined,
+  })
   const departementsQuery = useDepartements({ page: 1, limit: 100 }, canReadDepartements)
   const famillesQuery = useFamilles({ page: 1, limit: 100 }, canReadFamilles)
   const createMutation = useCreatePersonne()
   const assignFamilleMutation = useAssignPersonneFamille()
 
-  const catalog = catalogQuery.data?.data ?? []
+  const globalCatalog = catalogQuery.data?.data ?? []
+  const catalog = currentQuery.data?.data ?? []
   const famillesImpact = famillesQuery.data?.data ?? []
   const personneIds = useMemo(() => catalog.map((personne) => personne.idPersonne), [catalog])
   const affectationQueries = usePersonnesAffectations(personneIds)
@@ -155,21 +189,31 @@ export function PersonnesPage() {
   }, [familleAffectationQueries, famillesImpact, personneIds])
 
   const stats = useMemo(() => {
-    const total = catalogQuery.data?.pagination.total ?? catalog.length
-    const actifs = catalog.filter((personne) => (personne.statut ?? 'actif') === 'actif').length
-    const nouvelles = catalog.filter((personne) => isThisMonth(personne.dateCreation)).length
+    const total = catalogQuery.data?.pagination.total ?? null
+    const catalogComplet = total !== null && total <= globalCatalog.length
+    const actifs = catalogComplet
+      ? globalCatalog.filter((personne) => (personne.statut ?? 'actif') === 'actif').length
+      : null
+    const nouvelles = catalogComplet
+      ? globalCatalog.filter((personne) => isThisMonth(personne.dateCreation)).length
+      : null
     return {
       total,
       actifs,
       nouvelles,
-      partActifs: total === 0 ? 0 : Math.round((actifs / total) * 100),
+      partActifs: actifs === null || total === null ? null : total === 0 ? 0 : Math.round((actifs / total) * 100),
+      catalogComplet,
     }
-  }, [catalog, catalogQuery.data?.pagination.total])
+  }, [catalogQuery.data, globalCatalog])
 
-  const duplicateGroups = useMemo(() => findDuplicateGroups(catalog), [catalog])
+  const duplicateGroups = useMemo(() => findDuplicateGroups(globalCatalog), [globalCatalog])
   const duplicateCount = countDuplicateProfiles(duplicateGroups)
   const dataQuality =
-    stats.total === 0 ? 100 : Math.round(((stats.total - duplicateCount) / stats.total) * 100)
+    !stats.catalogComplet || stats.total === null
+      ? null
+      : stats.total === 0
+        ? 100
+        : Math.round(((stats.total - duplicateCount) / stats.total) * 100)
   const duplicateIds = useMemo(
     () => new Set(duplicateGroups.flatMap((group) => group.personnes.map((item) => item.idPersonne))),
     [duplicateGroups],
@@ -177,8 +221,6 @@ export function PersonnesPage() {
 
   const filtered = useMemo(() => {
     return catalog.filter((personne) => {
-      if (!matchesPersonneSearch(personne, submittedSearch)) return false
-      if (statutFilter && (personne.statut ?? 'actif') !== statutFilter) return false
       if (departementFilter && departementByPersonne.get(personne.idPersonne)?.id !== departementFilter) {
         return false
       }
@@ -187,15 +229,18 @@ export function PersonnesPage() {
       }
       return true
     })
-  }, [catalog, departementByPersonne, departementFilter, familleByPersonne, familleFilter, statutFilter, submittedSearch])
+  }, [catalog, departementByPersonne, departementFilter, familleByPersonne, familleFilter])
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const personnes = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const totalPages = Math.max(1, Math.ceil((currentQuery.data?.pagination.total ?? 0) / pageSize))
+  const totalPersonnes = currentQuery.data?.pagination.total ?? filtered.length
+  const personnes = filtered
 
   const resetPage = () => setPage(1)
 
   const openCreate = () => {
     createMutation.reset()
+    setFormError(undefined)
+    setOperationError(undefined)
     setFormOpen(true)
   }
 
@@ -205,18 +250,26 @@ export function PersonnesPage() {
     setSubmittedSearch(searchInput.trim())
   }
 
-  const handleFormSubmit = (values: PersonneEditFormValues) => {
-    createMutation.mutate(toPersonneCreate(values), {
-      onSuccess: (created) => {
-        if (values.idFamille) {
-          assignFamilleMutation.mutate({
+  const handleFormSubmit = async (values: PersonneEditFormValues) => {
+    setFormError(undefined)
+    setOperationError(undefined)
+    try {
+      const created = await createMutation.mutateAsync(toPersonneCreate(values))
+      if (values.idFamille) {
+        try {
+          await assignFamilleMutation.mutateAsync({
             personneId: created.idPersonne,
             payload: { idFamille: values.idFamille, fonction: 'Membre' },
           })
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : 'Erreur inconnue.'
+          setOperationError(`La personne est créée, mais son affectation à la famille a échoué : ${reason}`)
         }
-        setFormOpen(false)
-      },
-    })
+      }
+      setFormOpen(false)
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Impossible de créer cette personne.')
+    }
   }
 
   return (
@@ -236,24 +289,24 @@ export function PersonnesPage() {
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard
           label="Total Personnes"
           value={stats.total}
-          hint={`+${stats.nouvelles} ce mois`}
+          hint={stats.nouvelles === null ? 'Nouveaux inscrits : calcul global indisponible' : `+${stats.nouvelles} ce mois`}
           icon={Users}
           accent
         />
         <StatCard
           label="Membres Actifs"
           value={stats.actifs}
-          hint={`${stats.partActifs}% de la base`}
+          hint={stats.partActifs === null ? 'Calcul global indisponible' : `${stats.partActifs}% de la base`}
           icon={BadgeCheck}
         />
         <StatCard
           label="Nouvelles Inscriptions (Mois)"
           value={stats.nouvelles}
-          hint={stats.nouvelles > 0 ? 'En hausse' : 'Stable ce mois'}
+          hint={stats.nouvelles === null ? 'Calcul global indisponible' : stats.nouvelles > 0 ? 'En hausse' : 'Stable ce mois'}
           icon={UserPlus}
         />
         <QualityCard value={dataQuality} />
@@ -326,15 +379,41 @@ export function PersonnesPage() {
         </Button>
       </form>
 
-      {catalogQuery.isError && (
-        <Alert variant="error" title="Impossible de charger les personnes">
-          {catalogQuery.error.message}
+      {!stats.catalogComplet && catalogQuery.data && (
+        <Alert variant="warning" title="Affichage partiel de la base personnes">
+          L’API renvoie au maximum {CATALOG_LIMIT} profils pour cette vue. Les indicateurs de statut et de qualité,
+          ainsi que les doublons et les filtres par unité, ne couvrent donc pas encore toute la base.
         </Alert>
       )}
 
-      {catalogQuery.isLoading && <p className="text-sm text-slate-500">Chargement des personnes…</p>}
+      {operationError && (
+        <Alert variant="error" title="Personne créée avec une affectation incomplète">
+          {operationError}
+        </Alert>
+      )}
 
-      {catalogQuery.isSuccess && filtered.length === 0 && (
+      {hasUnitFilter && (
+        <Alert variant="info" title="Filtres par unité limités à la page affichée">
+          La recherche et le statut sont filtrés par l’API. Le département et la famille sont filtrés sur les {pageSize}
+          personnes de cette page ; l’API doit les prendre en charge pour filtrer toute la base.
+        </Alert>
+      )}
+
+      {(affectationQueries.some((query) => query.isError) || familleAffectationQueries.some((query) => query.isError)) && (
+        <Alert variant="error" title="Affectations partiellement chargées">
+          Impossible de charger certaines familles ou certains départements. Les colonnes correspondantes peuvent être incomplètes.
+        </Alert>
+      )}
+
+      {currentQuery.isError && (
+        <Alert variant="error" title="Impossible de charger les personnes">
+          {currentQuery.error.message}
+        </Alert>
+      )}
+
+      {currentQuery.isLoading && <ChargementCentre label="Chargement des personnes…" />}
+
+      {currentQuery.isSuccess && filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
           <p className="font-medium text-slate-900">Aucune personne</p>
           <p className="mt-1 text-sm text-slate-500">
@@ -364,7 +443,7 @@ export function PersonnesPage() {
                 <button
                   type="button"
                   onClick={() => setDuplicatesOpen(true)}
-                  className="shrink-0 text-sm font-medium text-slate-600 hover:text-slate-900"
+                  className="shrink-0 text-sm font-semibold text-amber-950 hover:text-brand-800"
                 >
                   Voir les doublons
                 </button>
@@ -400,7 +479,7 @@ export function PersonnesPage() {
                               to={`/personnes/${personne.idPersonne}`}
                               className="font-medium text-slate-900 hover:text-brand-700"
                             >
-                              {personne.prenom} {personne.nom}
+                              {personneDisplayName(personne)}
                             </Link>
                             <p className="text-xs text-slate-500">{personne.telephone ?? '—'}</p>
                             {duplicateIds.has(personne.idPersonne) && (
@@ -422,7 +501,7 @@ export function PersonnesPage() {
                         <div className="flex justify-end">
                           <Link
                             to={`/personnes/${personne.idPersonne}`}
-                            aria-label={`Voir la fiche de ${personne.prenom} ${personne.nom}`}
+                            aria-label={`Voir la fiche de ${personneDisplayName(personne)}`}
                             className="inline-flex h-8 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-brand-700"
                           >
                             <Eye className="size-4" aria-hidden="true" />
@@ -438,12 +517,32 @@ export function PersonnesPage() {
             </div>
           </div>
 
-          {filtered.length > PAGE_SIZE && (
-            <div className="flex items-center justify-between text-sm text-slate-500">
-              <p>
-                {filtered.length} personne{filtered.length > 1 ? 's' : ''} · page {page} / {totalPages}
-              </p>
-              <div className="flex gap-2">
+      {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+              <div className="flex items-center gap-3">
+                <p>
+                  Page {page} / {totalPages} · {totalPersonnes} personne{totalPersonnes > 1 ? 's' : ''}
+                </p>
+                <label className="flex items-center gap-2 text-xs">
+                  <span>Par page</span>
+                  <Select
+                    value={pageSize}
+                    onChange={(event) => {
+                      setPageSize(Number(event.target.value))
+                      resetPage()
+                    }}
+                    aria-label="Personnes par page"
+                    className="w-auto py-1 text-xs"
+                  >
+                    {PAGE_SIZE_OPTIONS.map((taille) => (
+                      <option key={taille} value={taille}>
+                        {taille}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              </div>
+              <div className="flex items-center gap-1">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -452,6 +551,29 @@ export function PersonnesPage() {
                 >
                   Précédent
                 </Button>
+                {pagesAutour(page, totalPages).map((item, index) =>
+                  item === '…' ? (
+                    <span key={`ellipsis-${index}`} className="px-1 text-slate-400" aria-hidden="true">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setPage(item)}
+                      aria-label={`Page ${item}`}
+                      aria-current={item === page ? 'page' : undefined}
+                      className={cn(
+                        'flex size-8 items-center justify-center rounded-lg text-sm font-medium',
+                        item === page
+                          ? 'bg-brand-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100',
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ),
+                )}
                 <Button
                   variant="secondary"
                   size="sm"
@@ -469,10 +591,9 @@ export function PersonnesPage() {
       <PersonneFormDialog
         open={formOpen}
         personne={null}
-        personnes={catalog}
         familles={famillesImpact}
-        errorMessage={createMutation.error?.message}
-        isSubmitting={createMutation.isPending}
+        errorMessage={formError}
+        isSubmitting={createMutation.isPending || assignFamilleMutation.isPending}
         onOpenChange={setFormOpen}
         onSubmit={handleFormSubmit}
       />
@@ -494,7 +615,7 @@ export function PersonnesPage() {
                     <li key={personne.idPersonne} className="flex items-center justify-between gap-3">
                       <div>
                         <p className="text-sm font-medium text-slate-900">
-                          {personne.prenom} {personne.nom}
+                          {personneDisplayName(personne)}
                         </p>
                         <p className="text-xs text-slate-500">{personne.telephone ?? 'Sans téléphone'}</p>
                       </div>

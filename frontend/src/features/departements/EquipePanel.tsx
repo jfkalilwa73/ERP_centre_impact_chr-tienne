@@ -1,28 +1,17 @@
-import { useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { PersonneAvatar } from '@/features/personnes/PersonneAvatar'
 import type { Personne } from '@/types'
-import {
-  disponibiliteLabel,
-  getEquipeVersion,
-  getFicheEquipe,
-  subscribeEquipe,
-  upsertFicheEquipe,
-  type Disponibilite,
-} from './equipe'
 import { personneName } from './personneName'
 import { isStructureRole, ROLES_EQUIPE, roleDepartement, type RoleDepartement } from './roles'
 
 type Membre = { personne: Personne; affectation: { fonction?: string } }
 
 type EquipePanelProps = {
-  departementId: string
   membres: Membre[]
   canAssign: boolean
-  canManage: boolean
   isScoped: boolean
   busy: boolean
   unassigningId?: string
@@ -30,23 +19,20 @@ type EquipePanelProps = {
   onUnassign: (personneId: string) => void
 }
 
-const DISPONIBILITES: Disponibilite[] = ['disponible', 'partiel', 'indisponible']
-
 export function EquipePanel({
-  departementId,
   membres,
   canAssign,
-  canManage,
   isScoped,
   busy,
   unassigningId,
   onApplyRole,
   onUnassign,
 }: EquipePanelProps) {
-  useSyncExternalStore(subscribeEquipe, getEquipeVersion, getEquipeVersion)
-
   return (
     <div className="flex flex-col gap-6">
+      <Alert variant="warning" title="Informations d’équipe limitées à AOC">
+        Les rôles et affectations affichés ci-dessous viennent de l’API. Les champs de responsabilité et de disponibilité restent masqués tant que leur enregistrement AOC n’est pas disponible.
+      </Alert>
       <div className="overflow-hidden border border-slate-200 bg-white">
         {membres.length === 0 ? (
           <p className="px-6 py-10 text-center text-sm text-slate-500">Aucun membre affecté.</p>
@@ -56,14 +42,11 @@ export function EquipePanel({
               <tr>
                 <th className="px-4 py-3 font-medium">Membre</th>
                 <th className="px-4 py-3 font-medium">Rôle</th>
-                <th className="px-4 py-3 font-medium">Responsabilité</th>
-                <th className="px-4 py-3 font-medium">Disponibilité</th>
                 {canAssign && <th className="px-4 py-3 text-right font-medium">Actions</th>}
               </tr>
             </thead>
             <tbody>
               {membres.map(({ personne, affectation }) => {
-                const fiche = getFicheEquipe(departementId, personne.idPersonne)
                 return (
                   <tr key={personne.idPersonne} className="border-b border-slate-100 last:border-0">
                     <td className="px-4 py-3">
@@ -106,47 +89,6 @@ export function EquipePanel({
                         </Select>
                       ) : (
                         roleDepartement(affectation.fonction)
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {canManage ? (
-                        <Input
-                          aria-label={`Responsabilité de ${personneName(personne)}`}
-                          defaultValue={fiche?.responsabilite ?? ''}
-                          placeholder="Ex. régie son"
-                          onBlur={(event) =>
-                            upsertFicheEquipe(departementId, {
-                              idPersonne: personne.idPersonne,
-                              responsabilite: event.target.value,
-                              disponibilite: fiche?.disponibilite ?? 'disponible',
-                            })
-                          }
-                        />
-                      ) : (
-                        <span className="text-slate-600">{fiche?.responsabilite || '—'}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {canManage ? (
-                        <Select
-                          aria-label={`Disponibilité de ${personneName(personne)}`}
-                          value={fiche?.disponibilite ?? 'disponible'}
-                          onChange={(event) =>
-                            upsertFicheEquipe(departementId, {
-                              idPersonne: personne.idPersonne,
-                              responsabilite: fiche?.responsabilite ?? '',
-                              disponibilite: event.target.value as Disponibilite,
-                            })
-                          }
-                        >
-                          {DISPONIBILITES.map((item) => (
-                            <option key={item} value={item}>
-                              {disponibiliteLabel(item)}
-                            </option>
-                          ))}
-                        </Select>
-                      ) : (
-                        disponibiliteLabel(fiche?.disponibilite ?? 'disponible')
                       )}
                     </td>
                     {canAssign && (

@@ -3,7 +3,12 @@ import { resetActivites } from '@/features/departements/activites'
 import { resetBudget } from '@/features/departements/budget'
 import { resetActivitesFamille } from '@/features/familles/activites'
 import { syncAlertes } from './alertes'
-import { deleteCirculation, listCirculations, resetCirculations } from './circulation'
+import {
+  deleteCirculation,
+  listCirculations,
+  resetCirculations,
+  visibleCirculations,
+} from './circulation'
 
 describe('alertes', () => {
   it('place les échéances et le budget en attente dans la circulation', () => {
@@ -41,13 +46,22 @@ describe('alertes', () => {
       item.titre.startsWith('Compte rendu à produire : Préparation du culte'),
     )
     expect(demande).toBeTruthy()
-    deleteCirculation(demande!.id)
+    deleteCirculation(demande!.id, 'membre-1')
     syncAlertes()
 
+    const scope = { isAdmin: true, isPasteur: false, superviseurDepartementIds: [], chefDepartementIds: [] }
+    const visibleMembre = visibleCirculations({ ...scope, idPersonne: 'membre-1' })
+    const visibleAutre = visibleCirculations({ ...scope, idPersonne: 'membre-2' })
+
     expect(
-      listCirculations().some((item) =>
+      visibleMembre.some((item) =>
         item.titre.startsWith('Compte rendu à produire : Préparation du culte'),
       ),
     ).toBe(false)
+    expect(
+      visibleAutre.some((item) =>
+        item.titre.startsWith('Compte rendu à produire : Préparation du culte'),
+      ),
+    ).toBe(true)
   })
 })

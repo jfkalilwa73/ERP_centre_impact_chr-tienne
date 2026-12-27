@@ -1,5 +1,4 @@
 import { http, HttpResponse, delay } from 'msw'
-import type { LoginRequest, LoginResponse } from '@/types'
 import { refreshAccountAccess } from './access'
 import { mockAccounts, suspendedAccountEmail } from './fixtures'
 import { mockDb } from './db'
@@ -22,14 +21,20 @@ import { compteHandlers } from './compteHandlers'
 import { roleHandlers } from './roleHandlers'
 import { permissionHandlers } from './permissionHandlers'
 import { auditHandlers } from './auditHandlers'
+import { sprint1Handlers } from './sprint1Handlers'
 
 const authHandlers = [
   http.post(apiUrl('auth/login'), async ({ request }) => {
     await delay(500)
 
-    const payload = (await request.json()) as Partial<LoginRequest>
+    const payload = (await request.json()) as {
+      email?: string
+      password?: string
+      motDePasse?: string
+    }
+    const motDePasse = payload.motDePasse || payload.password
 
-    if (!payload.email || !payload.motDePasse) {
+    if (!payload.email || !motDePasse) {
       return errorResponse(422, 'VALIDATION_ERROR', 'Données non conformes.', [
         { field: !payload.email ? 'email' : 'motDePasse', rule: 'required' },
       ])
@@ -42,7 +47,7 @@ const authHandlers = [
     const account = mockAccounts.find(
       (candidate) =>
         candidate.utilisateur.compte.email.toLowerCase() === payload.email?.toLowerCase() &&
-        candidate.motDePasse === payload.motDePasse,
+        candidate.motDePasse === motDePasse,
     )
 
     if (!account) {
@@ -64,7 +69,7 @@ const authHandlers = [
         (candidate) => candidate.idPersonne === account.utilisateur.compte.idPersonne,
       ) ?? account.utilisateur.personne
 
-    const body: LoginResponse = {
+    const body = {
       accessToken: issueAccessToken(account.utilisateur.compte.idCompte),
       refreshToken: fakeJwt(account.utilisateur.compte.idCompte, 'refresh', REFRESH_TOKEN_TTL),
       tokenType: 'Bearer',
@@ -117,4 +122,5 @@ export const handlers = [
   ...roleHandlers,
   ...permissionHandlers,
   ...auditHandlers,
+  ...sprint1Handlers,
 ]

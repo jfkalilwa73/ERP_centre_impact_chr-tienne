@@ -1,28 +1,39 @@
 import axios from 'axios'
-import { hasValidSession, useAuthStore } from '@/stores/authStore'
+import { useAuthStore } from '@/stores/authStore'
 import { toApiError } from './apiError'
+import { storeLoginNotice } from './loginNotice'
 
 const LOGIN_PATH = '/auth/login'
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
+  withCredentials: true,
+  withXSRFToken: true,
+  xsrfCookieName: 'XSRF-TOKEN',
+  xsrfHeaderName: 'X-XSRF-TOKEN',
   headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
 })
 
 api.interceptors.request.use((config) => {
-  const state = useAuthStore.getState()
-
-  // Sans route de renouvellement dans le contrat, un access token expiré est
-  // définitivement perdu : on ferme la session au lieu d'envoyer un token mort.
-  if (state.accessToken && !hasValidSession(state)) {
-    state.closeSession()
-    return config
+  // FormData : laisser le navigateur poser multipart + boundary
+  // (sinon le Content-Type JSON par défaut fait échouer l'upload photo).
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    const headers = config.headers as { delete?: (name: string) => void } & Record<string, unknown>
+    if (typeof headers.delete === 'function') {
+      headers.delete('Content-Type')
+    } else {
+      delete headers['Content-Type']
+    }
   }
 
-  if (state.accessToken) {
-    config.headers.Authorization = `Bearer ${state.accessToken}`
-  }
+  const token = useAuthStore.getState().accessToken
+  const legacyBearerMockEnabled =
+    import.meta.env.MODE === 'test' ||
+    (import.meta.env.VITE_USE_MOCKS === 'true' && import.meta.env.VITE_APP_ENV !== 'production')
 
+  if (legacyBearerMockEnabled && token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
   return config
 })
 
@@ -32,12 +43,14 @@ api.interceptors.response.use(
     const apiError = toApiError(error)
     const isLoginAttempt = axios.isAxiosError(error) && error.config?.url === LOGIN_PATH
 
-    if (apiError.status === 401 && !isLoginAttempt) {
-      const used = axios.isAxiosError(error) ? String(error.config?.headers?.Authorization ?? '') : ''
-      const current = useAuthStore.getState().accessToken
-      if (!current || used === `Bearer ${current}`) {
-        useAuthStore.getState().closeSession()
+    const accountAccessRevoked =
+      apiError.code === 'ACCOUNT_SUSPENDED' || apiError.code === 'ACCOUNT_DISABLED'
+
+    if ((apiError.status === 401 && !isLoginAttempt) || accountAccessRevoked) {
+      if (accountAccessRevoked && !isLoginAttempt) {
+        storeLoginNotice(apiError.message)
       }
+      useAuthStore.getState().closeSession()
     }
 
     return Promise.reject(apiError)

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import { GerbeMotif } from '@/components/brand/GerbeMotif'
 import { Alert } from '@/components/ui/Alert'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { Input } from '@/components/ui/Input'
 import { errorId } from '@/lib/form'
+import { clearLoginNotice, readLoginNotice } from '@/lib/loginNotice'
 import { useLogin } from './hooks'
 import { loginSchema, type LoginFormValues } from './loginSchema'
 
@@ -37,9 +38,32 @@ function Verset({ className }: { className?: string }) {
 
 export function LoginPage() {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
+  const [mfaRequired, setMfaRequired] = useState(false)
+  const [codeTotp, setCodeTotp] = useState('')
+  const [retryCountdown, setRetryCountdown] = useState(0)
+  const [accountNotice] = useState(readLoginNotice)
   const navigate = useNavigate()
-  const location = useLocation()
   const loginMutation = useLogin()
+
+  useEffect(() => {
+    clearLoginNotice()
+  }, [])
+
+  useEffect(() => {
+    const error = loginMutation.error
+    const retryAfter = error?.retryAfterSeconds
+    setRetryCountdown(retryAfter && retryAfter > 0 ? retryAfter : error?.status === 429 ? 60 : 0)
+  }, [loginMutation.error])
+
+  useEffect(() => {
+    if (retryCountdown <= 0) return
+
+    const timeout = window.setTimeout(() => {
+      setRetryCountdown((remaining) => Math.max(0, remaining - 1))
+    }, 1000)
+
+    return () => window.clearTimeout(timeout)
+  }, [retryCountdown])
 
   const {
     register,
@@ -50,12 +74,20 @@ export function LoginPage() {
     defaultValues: { email: '', motDePasse: '' },
   })
 
-  const redirectTo = (location.state as { from?: string } | null)?.from ?? '/'
-
   const onSubmit = handleSubmit((values) => {
-    loginMutation.mutate(values, {
-      onSuccess: () => navigate(redirectTo, { replace: true }),
-    })
+    if (retryCountdown > 0 || loginMutation.isPending) return
+
+    loginMutation.mutate(
+      { ...values, codeTotp: mfaRequired ? codeTotp : undefined },
+      {
+      // La route précédente peut appartenir à un autre compte (ex. /comptes).
+      // L’accueil choisit ensuite la première section autorisée pour ce compte.
+        onSuccess: () => navigate('/', { replace: true }),
+        onError: (error) => {
+          if (error.code === 'MFA_REQUIRED') setMfaRequired(true)
+        },
+      },
+    )
   })
 
   return (
@@ -115,13 +147,13 @@ export function LoginPage() {
             </p>
 
             <form onSubmit={onSubmit} noValidate className="mt-7 flex flex-col gap-5">
-              {loginMutation.isError && (
+              {(loginMutation.isError || accountNotice) && (
                 <Alert
                   variant="error"
                   title="Connexion impossible"
                   className="border-red-300/40 bg-red-500/25 text-red-50 backdrop-blur-sm"
                 >
-                  {loginMutation.error.message}
+                  {loginMutation.error?.message ?? accountNotice}
                 </Alert>
               )}
 
@@ -151,6 +183,21 @@ export function LoginPage() {
                 </div>
               </FormField>
 
+              {mfaRequired && (
+                <FormField id="login-totp" label="Code de vérification" tone="glass">
+                  <Input
+                    variant="glass"
+                    id="login-totp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={codeTotp}
+                    onChange={(event) => setCodeTotp(event.target.value)}
+                    placeholder="123456"
+                    className="h-11"
+                  />
+                </FormField>
+              )}
+
               <FormField
                 id={PASSWORD_FIELD_ID}
                 label="Mot de passe"
@@ -179,7 +226,7 @@ export function LoginPage() {
                     aria-label={
                       isPasswordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
                     }
-                    className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-white/60 transition-colors hover:text-white focus-visible:outline-white"
+                    className="absolute inset-y-0 right-1 my-auto flex size-8 items-center justify-center rounded-md bg-white text-brand-900 shadow-sm transition-colors hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-brand-700"
                   >
                     {isPasswordVisible ? (
                       <EyeOff className="size-4" aria-hidden="true" />
@@ -195,9 +242,14 @@ export function LoginPage() {
                 variant="glass"
                 size="lg"
                 isLoading={loginMutation.isPending}
-                className="mt-3 rounded-xl"
+                disabled={retryCountdown > 0}
+                className="mt-3 rounded-xl bg-white font-semibold text-brand-900 shadow-md shadow-brand-950/30 hover:bg-white focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-900"
               >
-                {loginMutation.isPending ? 'Connexion…' : 'Se connecter'}
+                {loginMutation.isPending
+                  ? 'Connexion…'
+                  : retryCountdown > 0
+                    ? `Réessayer dans ${String(Math.floor(retryCountdown / 60)).padStart(2, '0')}:${String(retryCountdown % 60).padStart(2, '0')}`
+                    : 'Se connecter'}
               </Button>
             </form>
 

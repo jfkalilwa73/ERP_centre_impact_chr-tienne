@@ -15,14 +15,34 @@ export default defineConfig({
       '@': path.resolve(projectRoot, './src'),
     },
   },
+  optimizeDeps: {
+    exclude: ['maplibre-gl'],
+  },
   server: {
-    port: 5173,
+    port: 3000,
     host: true,
-    allowedHosts: ['icc-erp-icc-erp-akypi4-54d8f5-185-164-111-168.sslip.io'],
-    // Proxy vers le backend Laravel pour éviter les erreurs CORS en développement.
-    // Le navigateur envoie les requêtes au serveur Vite qui les retransmet à Laravel.
+    allowedHosts: ['localhost', '127.0.0.1', 'icc-erp-icc-erp-akypi4-54d8f5-185-164-111-168.sslip.io'],
+    headers: {
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'self'; connect-src 'self' http://localhost:8000 ws://localhost:3000; img-src 'self' data: blob: https: http://localhost:8000; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'",
+    },
+    watch: {
+      usePolling: true,
+      awaitWriteFinish: {
+        stabilityThreshold: 300,
+        pollInterval: 100,
+      },
+    },
+    // Dans Compose, BACKEND_PROXY_TARGET vaut http://backend:80.
     proxy: {
       '/api': {
+        target: process.env.BACKEND_PROXY_TARGET || 'http://localhost:8000',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/sanctum': {
         target: process.env.BACKEND_PROXY_TARGET || 'http://localhost:8000',
         changeOrigin: true,
         secure: false,

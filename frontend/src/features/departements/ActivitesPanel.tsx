@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
+import { showSuccessFeedback } from '@/lib/successFeedback'
+import { enregistrerPilotageMaintenant } from '@/features/pilotage/sync'
 import type { Personne } from '@/types'
 import { createCirculation } from '@/features/notifications/circulation'
 import { notifyMembresActivite, retirerRappelActivite } from './activiteNotifications'
@@ -388,7 +390,7 @@ export function ActivitesPanel({
   const membreIds = membres.map((personne) => personne.idPersonne)
   const disponible = syntheseBudget(departementId).disponible
 
-  const onAdd = (event: FormEvent) => {
+  const onAdd = async (event: FormEvent) => {
     event.preventDefault()
     if (!draftValide(draft) || !auteur) return
     const created = store.add(departementId, toActiviteFields(draft, membres))
@@ -407,6 +409,9 @@ export function ActivitesPanel({
       auteur,
     })
     setDraft(emptyDraft())
+    if (await enregistrerPilotageMaintenant()) {
+      showSuccessFeedback("L’activité a bien été enregistrée dans AOC.")
+    }
   }
 
   const openEdit = (activite: Activite) => {
@@ -414,7 +419,7 @@ export function ActivitesPanel({
     setEditDraft(draftFromActivite(activite))
   }
 
-  const onEdit = (event: FormEvent) => {
+  const onEdit = async (event: FormEvent) => {
     event.preventDefault()
     if (!editing || !draftValide(editDraft) || !auteur) return
     const updated = store.update(departementId, editing.id, toActiviteFields(editDraft, membres))
@@ -426,8 +431,11 @@ export function ActivitesPanel({
         membreIds,
         auteur,
       })
+      if (await enregistrerPilotageMaintenant()) {
+        showSuccessFeedback("L’activité a bien été modifiée dans AOC.")
+        setEditing(null)
+      }
     }
-    setEditing(null)
   }
 
   const openRendu = (activite: Activite) => {
@@ -442,15 +450,19 @@ export function ActivitesPanel({
     setDeroulement('')
   }
 
-  const onRendu = (event: FormEvent) => {
+  const onRendu = async (event: FormEvent) => {
     event.preventDefault()
     if (!rendu || !deroulement.trim()) return
-    store.enregistrerCompteRendu(departementId, rendu.id, {
+    const updated = store.enregistrerCompteRendu(departementId, rendu.id, {
       presence,
       deroulement,
       date: new Date().toISOString().slice(0, 10),
     })
-    setRendu(null)
+    if (!updated) return
+    if (await enregistrerPilotageMaintenant()) {
+      showSuccessFeedback('Le compte rendu a bien été enregistré dans AOC.')
+      setRendu(null)
+    }
   }
 
   return (
@@ -566,9 +578,13 @@ export function ActivitesPanel({
                         size="sm"
                         className="text-red-600 hover:bg-red-50 hover:text-red-700"
                         aria-label="Supprimer l'activité"
-                        onClick={() => {
-                          store.remove(departementId, activite.id)
+                        onClick={async () => {
+                          const removed = store.remove(departementId, activite.id)
+                          if (!removed) return
                           retirerRappelActivite(departementId, activite.id)
+                          if (await enregistrerPilotageMaintenant()) {
+                            showSuccessFeedback("L’activité a bien été supprimée d’AOC.")
+                          }
                         }}
                       >
                         <Trash2 className="size-4" aria-hidden="true" />

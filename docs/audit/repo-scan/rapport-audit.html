@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title id="pageTitle">Asset Audit Report</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #e6edf3; --text-dim: #8b949e; --accent: #58a6ff;
+    --green: #3fb950; --yellow: #d29922; --red: #f85149; --purple: #bc8cff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.6; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+
+  .header { text-align: center; padding: 48px 0 32px; border-bottom: 1px solid var(--border); margin-bottom: 32px; }
+  .header h1 { font-size: 28px; font-weight: 600; margin-bottom: 8px; }
+  .header .meta { color: var(--text-dim); font-size: 14px; }
+  .header .desc { color: var(--text-dim); font-size: 13px; margin-top: 8px; max-width: 800px; margin-left: auto; margin-right: auto; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 32px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  .stat-card .label { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-card .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .stat-card .value.green { color: var(--green); }
+  .stat-card .value.yellow { color: var(--yellow); }
+  .stat-card .value.accent { color: var(--accent); }
+  .stat-card .value.purple { color: var(--purple); }
+  .stat-card .value.red { color: var(--red); }
+
+  .section { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 24px; }
+  .section-header { padding: 16px 20px; border-bottom: 1px solid var(--border); cursor: pointer;
+                     display: flex; justify-content: space-between; align-items: center; user-select: none; }
+  .section-header h2 { font-size: 18px; font-weight: 600; }
+  .section-header .toggle { color: var(--text-dim); font-size: 20px; transition: transform 0.2s; }
+  .section.collapsed .section-body { display: none; }
+  .section.collapsed .toggle { transform: rotate(-90deg); }
+  .section-body { padding: 20px; }
+
+  .tree { font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; font-size: 13px;
+          white-space: pre; overflow-x: auto; line-height: 1.8; color: var(--text-dim); }
+  .tree .dir { color: var(--accent); font-weight: 500; }
+  .tree .tag-3rd { color: var(--yellow); }
+  .tree .tag-core { color: var(--green); }
+  .tree .tag-dead { color: var(--red); }
+
+  .module-card { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 16px; overflow: hidden; }
+  .module-card:last-child { margin-bottom: 0; }
+  .module-title { padding: 12px 16px; background: rgba(88,166,255,0.08); cursor: pointer;
+                  display: flex; justify-content: space-between; align-items: center; }
+  .module-title h3 { font-size: 15px; font-weight: 600; color: var(--accent); }
+  .module-title .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+  .badge-core { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge-merge { background: rgba(210,153,34,0.15); color: var(--yellow); }
+  .badge-rebuild { background: rgba(188,140,255,0.15); color: var(--purple); }
+  .badge-retire { background: rgba(248,81,73,0.15); color: var(--red); }
+  .module-detail { padding: 16px; display: none; }
+  .module-card.open .module-detail { display: block; }
+  .module-detail table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .module-detail td { padding: 6px 0; vertical-align: top; }
+  .module-detail td:first-child { width: 140px; color: var(--text-dim); font-weight: 500; }
+
+  .triage-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  .triage-table th { text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--border);
+                     color: var(--text-dim); font-weight: 600; font-size: 12px; text-transform: uppercase;
+                     letter-spacing: 0.3px; word-break: break-word; }
+  .triage-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top;
+                     word-break: break-word; overflow-wrap: break-word; }
+  .triage-table tr:hover { background: rgba(88,166,255,0.04); }
+  .triage-table .verdict { font-weight: 600; }
+  .verdict-core { color: var(--green); }
+  .verdict-merge { color: var(--yellow); }
+  .verdict-rebuild { color: var(--purple); }
+  .verdict-retire { color: var(--red); }
+  /* 资产定级表各列宽度 */
+  #triageBody ~ * th:nth-child(1), .triage-table.triage th:nth-child(1) { width: 12%; }
+  .triage-cols th:nth-child(1) { width: 12%; }
+  .triage-cols th:nth-child(2) { width: 18%; }
+  .triage-cols th:nth-child(3) { width: 14%; }
+  .triage-cols th:nth-child(4) { width: 14%; }
+  .triage-cols th:nth-child(5) { width: 12%; }
+  .triage-cols th:nth-child(6) { width: 20%; }
+  .triage-cols th:nth-child(7) { width: 10%; }
+  /* 三方依赖表各列宽度 */
+  .deps-cols th:nth-child(1) { width: 10%; }
+  .deps-cols th:nth-child(2) { width: 14%; }
+  .deps-cols th:nth-child(3) { width: 14%; }
+  .deps-cols th:nth-child(4) { width: 8%; }
+  .deps-cols th:nth-child(5) { width: 12%; }
+  .deps-cols th:nth-child(6) { width: 18%; }
+  .deps-cols th:nth-child(7) { width: 24%; }
+
+  .stack-bar { display: flex; height: 24px; border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .stack-bar .seg { display: flex; align-items: center; justify-content: center;
+                    font-size: 11px; font-weight: 600; color: #fff; min-width: 40px; }
+  .seg-cpp { background: #2188ff; }
+  .seg-java { background: #f0883e; }
+  .seg-ios { background: #bc8cff; }
+  .seg-web { background: #3fb950; }
+  .seg-other { background: #484f58; }
+  .stack-legend { display: flex; gap: 16px; margin-top: 8px; font-size: 12px; color: var(--text-dim); }
+  .stack-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px;
+                                border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  .legend-cpp::before { background: #2188ff; }
+  .legend-java::before { background: #f0883e; }
+  .legend-ios::before { background: #bc8cff; }
+  .legend-web::before { background: #3fb950; }
+  .legend-other::before { background: #484f58; }
+
+  .filter-bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter-btn { padding: 4px 12px; border-radius: 16px; border: 1px solid var(--border);
+                background: transparent; color: var(--text-dim); cursor: pointer; font-size: 12px; }
+  .filter-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .summary h3 { font-size: 16px; margin-bottom: 12px; color: var(--accent); }
+  .summary ul { padding-left: 20px; margin-bottom: 16px; }
+  .summary li { margin-bottom: 6px; font-size: 13px; }
+  .summary .risk { color: var(--red); }
+  .summary .action { color: var(--green); }
+
+  /* ── Dual-Scan 双扫描验证 ── */
+  .dual-badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700;
+                background: linear-gradient(135deg, rgba(63,185,80,0.2), rgba(88,166,255,0.2));
+                border: 1px solid var(--green); color: var(--green); letter-spacing: 1px; margin-right: 8px; }
+  .tag-both { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;
+              background: rgba(63,185,80,0.15); color: var(--green); margin-right: 4px; }
+  .tag-agent1 { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;
+                background: rgba(88,166,255,0.15); color: var(--accent); margin-right: 4px; }
+  .tag-agent2 { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;
+                background: rgba(188,140,255,0.15); color: var(--purple); margin-right: 4px; }
+  .dispute-box { border: 1px solid var(--yellow); border-radius: 8px; padding: 16px; margin-bottom: 12px;
+                 background: rgba(210,153,34,0.05); }
+  .dispute-box h5 { color: var(--yellow); font-size: 14px; margin-bottom: 8px; }
+  .agree-yes { color: var(--green); }
+  .agree-no { color: var(--red); font-weight: 600; }
+
+  /* ── Deep 分析章节 ── */
+  .deep-badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700;
+                background: linear-gradient(135deg, rgba(188,140,255,0.2), rgba(88,166,255,0.2));
+                border: 1px solid var(--purple); color: var(--purple); letter-spacing: 1px; margin-right: 8px; }
+  .deep-subsection { margin-bottom: 20px; }
+  .deep-subsection h4 { font-size: 14px; color: var(--accent); margin-bottom: 10px; padding-bottom: 6px;
+                         border-bottom: 1px solid var(--border); }
+  .deep-subsection ul { padding-left: 20px; margin: 0; }
+  .deep-subsection li { margin-bottom: 6px; font-size: 13px; line-height: 1.6; }
+  .deep-files { font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace; font-size: 12px; }
+  .deep-files li { color: var(--text-dim); margin-bottom: 4px; }
+  .deep-files code { color: var(--accent); }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  @media print { body { background: #fff; color: #000; }
+    .section, .stat-card, .module-card { border-color: #ddd; background: #fff; }
+    .section-body, .module-detail { display: block !important; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1 id="reportTitle"></h1>
+    <div class="meta">
+      <span id="scanTarget"></span> &nbsp;|&nbsp;
+      <span id="scanDate"></span>
+      <span id="scanDates" style="display:none"> &nbsp;|&nbsp; <span id="dateRange"></span></span>
+    </div>
+    <div class="desc" id="scanDesc"></div>
+  </div>
+  <div class="stats-grid" id="statsGrid"></div>
+  <div class="section">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h2 id="secTechStack"></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body">
+      <div class="stack-bar" id="stackBar"></div>
+      <div class="stack-legend">
+        <span class="legend-cpp">C/C++</span>
+        <span class="legend-java">Java/Android</span>
+        <span class="legend-ios">iOS</span>
+        <span class="legend-web">Web/TS</span>
+        <span class="legend-other">Other</span>
+      </div>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h2 id="secTree"></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body">
+      <div class="tree" id="assetTree"></div>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h2 id="secModules"></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body">
+      <div class="filter-bar" id="filterBar"></div>
+      <div id="moduleList"></div>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h2 id="secTriage"></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body">
+      <table class="triage-table triage-cols">
+        <thead id="triageHead"></thead>
+        <tbody id="triageBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h2 id="secThirdParty"></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body">
+      <table class="triage-table deps-cols">
+        <thead id="depsHead"></thead>
+        <tbody id="depsBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="section" id="deepSection" style="display:none">
+    <div class="section-header" onclick="toggleSection(this)" style="border-left: 3px solid var(--purple);">
+      <h2><span style="background:linear-gradient(135deg,var(--purple),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:700">DEEP</span> <span id="secDeep"></span></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body" id="deepBody"></div>
+  </div>
+  <div class="section" id="dualScanSection" style="display:none">
+    <div class="section-header" onclick="toggleSection(this)" style="border-left: 3px solid var(--green);">
+      <h2><span style="background:linear-gradient(135deg,var(--green),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:700">DUAL</span> <span id="secDual"></span></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body" id="dualScanBody"></div>
+  </div>
+  <div class="section">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h2 id="secSummary"></h2><span class="toggle">&#9660;</span>
+    </div>
+    <div class="section-body summary" id="summaryBody"></div>
+  </div>
+</div>
+
+<script>
+// __REPORT_BEGIN__
+const REPORT = {
+  "title": "ERP Église — Centre Impact Chrétien (Monorepo Backend Laravel 11 + Frontend React 19) Audit Report",
+  "target": "D:\\JF\\projet\\ERP_eglise\\code",
+  "date": "2026-10-18",
+  "desc": "Deux sous-projets (« sites ») : backend Laravel 11 exposant une API REST `/api/v1` (Sanctum cookie, RBAC Spatie) et frontend React 19/TypeScript/Vite (SPA « design system » complet). Volume : 184 文件 / 约 1 MB 纯代码 côté frontend (25 701 lignes), 92 fichiers PHP côté backend (4 078 lignes). Le frontend est nettement plus avancé que l'API qu'il consomme.",
+  "oldestSource": "",
+  "newestSource": "",
+  "stats": [
+    {
+      "label": "Source Files",
+      "value": "184",
+      "color": "green"
+    },
+    {
+      "label": "Code Size",
+      "value": "~1 MB",
+      "color": "green"
+    },
+    {
+      "label": "Third-Party Size",
+      "value": "~111 MB",
+      "color": "yellow"
+    },
+    {
+      "label": "Modules",
+      "value": "23",
+      "color": "accent"
+    },
+    {
+      "label": "核心基石",
+      "value": "18",
+      "color": "green"
+    },
+    {
+      "label": "提纯合并",
+      "value": "2",
+      "color": "yellow"
+    },
+    {
+      "label": "重塑提取",
+      "value": "3",
+      "color": "purple"
+    }
+  ],
+  "stack": {
+    "cpp": 0,
+    "java": 0,
+    "ios": 0,
+    "web": 100,
+    "other": 0
+  },
+  "tree": "<span class=\"dir\">code/</span>                                   <span class=\"tag-core\"># Monorepo ERP Église (2 « sites »)</span>\n├── docker-compose.yml                   <span class=\"tag-core\"># PostgreSQL 16 + Redis 7 + MinIO + Mailpit + backend + frontend</span>\n├── README.md                            <span class=\"tag-core\"># Rôles équipe (Elie frontend, JF </span><span class=\"dir\">backend/</span>sécu, Bienvenu DB)\n├── <span class=\"dir\">backend/</span>                             <span class=\"tag-core\"># Site 1 — API Laravel 11 (PHP 8.3)</span>\n│   ├── <span class=\"dir\">app/</span>\n│   │   ├── <span class=\"dir\">Http/</span>\n│   │   │   ├── <span class=\"dir\">Controllers/Api/V1/</span>       <span class=\"tag-core\"># Auth, Acces, Identite, Organisation, Audit (41 fichiers)</span>\n│   │   │   ├── <span class=\"dir\">Requests/</span>                 <span class=\"tag-core\"># FormRequests — authorize() retourne *toujours* true</span>\n│   │   │   └── <span class=\"dir\">Resources/</span>                <span class=\"tag-core\"># JsonResource (contrat de sortie API)</span>\n│   │   ├── <span class=\"dir\">Models/</span>                       <span class=\"tag-core\"># User, Personne, Site, Departement, RoleMetier, PermissionMetier...</span>\n│   │   ├── <span class=\"dir\">Providers/</span>AppServiceProvider.php\n│   │   └── <span class=\"dir\">services/</span>                     <span class=\"tag-core\"># Couche métier : Acces, Audit, Auth, Identite, Organisation</span>\n│   ├── <span class=\"dir\">routes/</span>api.php                    <span class=\"tag-core\"># ⚠ routes dupliquées + aucun middleware de permission</span>\n│   ├── <span class=\"dir\">database/migrations/</span>              <span class=\"tag-core\"># 9 migrations (erp_*), PostgreSQL</span>\n│   ├── <span class=\"dir\">database/seeders/</span>Phase0ScenarioSeeder.php  <span class=\"tag-core\"># Jeu de données Phase 0</span>\n│   ├── <span class=\"dir\">tests/Feature/</span>                    <span class=\"tag-core\"># 15 tests Feature + 2 Unit (RBAC, Identite, Organisation)</span>\n│   ├── <span class=\"dir\">config/</span> + <span class=\"dir\">bootstrap/</span> + <span class=\"dir\">public/</span>\n│   ├── <span class=\"dir\">resources/views/vendor/</span>           # <span class=\"tag-3rd\">[3rd-party container]</span> l5-swagger\n│   ├── <span class=\"dir\">storage/</span>                          <span class=\"tag-core\"># 1.54 MB (logs, cache, api-docs générés)</span>\n│   └── <span class=\"dir\">vendor/</span>                           # <span class=\"tag-3rd\">[3rd-party container]</span> 14774 fichiers, 111 MB\n│\n└── <span class=\"dir\">frontend/</span>                            <span class=\"tag-core\"># Site 2 — SPA React 19 / Vite / TypeScript</span>\n    ├── package.json + vite.config.ts + tsconfig\n    ├── <span class=\"dir\">public/</span>mockServiceWorker.js       <span class=\"tag-core\"># [build artifact] MSW worker</span>\n    └── <span class=\"dir\">src/</span>\n        ├── App.tsx / main.tsx / index.css\n        ├── <span class=\"dir\">components/</span>\n        │   ├── <span class=\"dir\">brand/</span>GerbeMotif.tsx      <span class=\"tag-core\"># Identité visuelle « Gerbe »</span>\n        │   ├── <span class=\"dir\">layout/</span>                   <span class=\"tag-core\"># AppLayout, SidebarNav, PageTransition</span>\n        │   └── <span class=\"dir\">ui/</span>                       <span class=\"tag-core\"># Design system : Button, Input, Select, Dialog, Alert, FormField</span>\n        ├── <span class=\"dir\">features/</span>                      <span class=\"tag-core\"># 10 features métier (voir modules 2.x)</span>\n        │   ├── <span class=\"dir\">auth/</span> <span class=\"dir\">comptes/</span> <span class=\"dir\">personnes/</span> personnes ~\n        │   ├── <span class=\"dir\">departements/</span>             <span class=\"tag-core\"># ⚠ 38 fichiers — plus grosse feature (budget, présence, projets, DGE)</span>\n        │   ├── <span class=\"dir\">familles/</span> <span class=\"dir\">roles/</span> <span class=\"dir\">permissions/</span> <span class=\"dir\">sites/</span>\n        │   ├── <span class=\"dir\">notifications/</span>            <span class=\"tag-core\"># ⚠ 100% front, store en mémoire (reset au reload)</span>\n        │   └── <span class=\"dir\">audit/</span>\n        ├── <span class=\"dir\">lib/</span>                          <span class=\"tag-core\"># apiClient, apiError, permissions, writeAccess, roleCodes, queryClient</span>\n        ├── <span class=\"dir\">mocks/</span>                        <span class=\"tag-core\"># MSW handlers </span><span class=\"dir\">(dev/</span>test) — réimplémentent l'API\n        ├── <span class=\"dir\">pages/</span>                        <span class=\"tag-core\"># DashboardPage, ForbiddenPage, NotFoundPage, ComingSoonPage</span>\n        ├── <span class=\"dir\">routes/</span>                       <span class=\"tag-core\"># AppRoutes + guards (ProtectedRoute, PermissionRoute, *AccessRoute)</span>\n        ├── <span class=\"dir\">stores/</span>authStore.ts\n        ├── <span class=\"dir\">types/</span>                        <span class=\"tag-core\"># api.ts (généré depuis OpenAPI) + index.ts</span>\n        └── <span class=\"dir\">test/</span>                         <span class=\"tag-core\"># renderApp, setup (Vitest + Testing Library)</span>",
+  "modules": [
+    {
+      "name": "Backend",
+      "path": "backend/app/Http/Controllers/Api/V1/Auth/SessionController.php, app/services/Auth/SessionService.php, app/Http/Requests/Auth/LoginRequest.php, app/Http/Resources/Auth/SessionResource.php",
+      "verdict": "核心基石",
+      "function": "Connexion (<code>POST /auth/login</code>, throttle 5/min), déconnexion (204), profil courant (<code>GET /auth/me</code>). Session par cookie Sanctum (état partagé), aucun bearer token renvoyé.",
+      "coreClasses": "<code>SessionController</code> / <code>SessionService</code> / <code>LoginRequest</code>",
+      "deps": "Dépend de <code>User</code> (Authenticatable) et de la configuration Sanctum (<code>SANCTUM_STATEFUL_DOMAINS</code>). Consommé par toute la SPA via <code>apiClient</code> (cookie + XSRF).",
+      "thirdParty": "<code>laravel/sanctum ^4.3</code> — authentification SPA par cookie<br><code>laravel/framework ^13.17</code> — socle HTTP",
+      "codeSize": "4 fichiers, ~300 lignes",
+      "quality": "Service mince et correctement séparé du contrôleur ; throttle présent sur le login.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Le tableau <code>$fillable</code> de <code>User</code> contient encore <code>name</code> alors que le domaine utilise <code>Personne</code> (double source du nom).<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "Récent (2026-09-17), couvert par <code>tests/Feature/Auth/SessionCookieTest.php</code>."
+    },
+    {
+      "name": "Backend",
+      "path": "backend/app/Http/Controllers/Api/V1/Acces/ (Role, Permission, AffectationRole, AttribuerPermission, VerifierDroit), app/services/Acces/, app/Models/{RoleMetier,PermissionMetier,AffecterRoleMetier,AttribuerPermission}.php",
+      "verdict": "核心基石",
+      "function": "Gestion des rôles métier et permissions (module+action), attribution de permissions aux rôles, affectation de rôles aux comptes, vérification d'un droit <code>(compte, code permission)</code>.",
+      "coreClasses": "<code>RoleController</code> / <code>PermissionController</code> / <code>AffectationRoleController</code> / <code>AttribuerPermissionController</code> / <code>VerifierDroitController</code>",
+      "deps": "Cœur du domaine, dépend de <code>User</code>/<code>Personne</code>. Le frontend (<code>lib/permissions</code>, <code>lib/writeAccess</code>, <code>features/roles|permissions</code>) en dérive toute la logique d'accès à l'écran.",
+      "thirdParty": "<code>spatie/laravel-permission ^8.3</code> — rôles/permissions (tables <code>role_metier</code>, <code>permission_metier</code>)<br><code>spatie/laravel-query-builder ^7.3</code> — filtrage/tri des listes",
+      "codeSize": "16 fichiers, ~1 200 lignes",
+      "quality": "Séparation contrôleur/service correcte, unicité métier vérifiée côté service avec <code>abort(409)</code>.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Autorisation <strong>non appliquée par requête</strong> — tous les <code>FormRequest::authorize()</code> renvoient <code>true</code> et les routes ne portent que <code>auth:sanctum</code> ; le contrôle de droit reste manuel/partiel (voir <code>VerifierDroitService</code>).<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "Très récent (déjà 4 commits « suppression/modification rôle »)."
+    },
+    {
+      "name": "Backend",
+      "path": "app/Http/Controllers/Api/V1/Identite/{PersonneController,CompteController}.php, app/services/Identite/, app/Models/{Personne,User}.php",
+      "verdict": "核心基石",
+      "function": "CRUD personnes (identité), création de comptes de connexion, liaison compte↔personne, suppression de personne (bloquée si référencée).",
+      "coreClasses": "<code>PersonneController</code> / <code>CompteController</code> / <code>Personne</code>",
+      "deps": "Socle référentiel d'identité, dépendance amont pour Acces (affectations), Organisation (équipes), Audit.",
+      "thirdParty": "<code>intervention/image ^4.3</code> — traitement des photos de profil<br><code>league/flysystem-aws-s3-v3 ^3.35</code> — stockage S3/MinIO des photos et documents",
+      "codeSize": "6 fichiers, ~450 lignes",
+      "quality": "Gestion de l'interdiction de suppression (intégrité référentielle) implémentée côté service.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Champs <code>User.name</code> et <code>Personne.nom</code> redondants ; trois routes différentes créent une personne (<code>POST /personnes</code>, <code>POST /identite/personnes</code>) — doublons de routage.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "Récent, couvert par 3 tests Feature."
+    },
+    {
+      "name": "Backend",
+      "path": "app/Http/Controllers/Api/V1/Organisation/{SiteController,DepartementController,AffectationDepartementController}.php, app/services/Organisation/, app/Models/{Site,Departement,AffecterDepartement}.php",
+      "verdict": "核心基石",
+      "function": "CRUD sites (campus/églises locales), CRUD départements, affectation d'une personne à un département.",
+      "coreClasses": "<code>SiteController</code> / <code>DepartementController</code> / <code>AffectationDepartementController</code>",
+      "deps": "Dépend d'Identite (personnes affectées) ; <strong>le frontend <code>features/departements</code> attend beaucoup plus (budget, présence, projets, rapports, DGE) que ce que l'API expose</strong>.",
+      "thirdParty": "<code>spatie/laravel-query-builder ^7.3</code> — listes filtrées<br><code>laravel/framework ^13.17</code>",
+      "codeSize": "9 fichiers, ~700 lignes",
+      "quality": "Structure homogène (contrôleur → service → modèle/resource).<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Réponse API strictement <code>index/store</code> (pas de <code>show/update/destroy</code> pour Site ni Departement) alors que la SPA offre édition et fiche détaillée.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "Récent (tests <code>CreerSiteTest</code>, <code>CreerDepartementTest</code>, <code>AffecterDepartementTest</code>)."
+    },
+    {
+      "name": "Backend",
+      "path": "app/Http/Controllers/Api/V1/Audit/AuditLogController.php, app/services/Audit/AuditLogService.php, app/Models/AuditLog.php, migration create_erp_audit_logs",
+      "verdict": "核心基石",
+      "function": "Journalisation des changements (owen-it) et consultation des logs d'audit (deux routes synonymes).",
+      "coreClasses": "<code>AuditLogController</code> / <code>AuditLog</code>",
+      "deps": "Traverse tous les modèles audités ; consommé par <code>features/audit</code> (frontend).",
+      "thirdParty": "<code>owen-it/laravel-auditing ^14.0</code> — audit automatique Eloquent",
+      "codeSize": "3 fichiers, ~150 lignes",
+      "quality": "Lecture seule côté API, écriture déléguée au package (bon point).<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Deux routes identiques (<code>GET /audit-logs</code> et <code>GET /audit/logs</code>) pointent la même action.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "Récent (<code>ConsulterAuditTest</code>)."
+    },
+    {
+      "name": "Backend",
+      "path": "backend/routes/api.php, app/Http/Controllers/Controller.php, annotations OpenAPI inline",
+      "verdict": "提纯合并",
+      "function": "Déclaration de toutes les routes <code>/api/v1</code>, sécurité globale par <code>auth:sanctum</code>.",
+      "coreClasses": "<code>routes/api.php</code> / <code>darkaonline/l5-swagger</code>",
+      "deps": "Point d'entrée unique de tous les modules backend ; contrat consommé par <code>frontend/src/types/api.ts</code>.",
+      "thirdParty": "<code>darkaonline/l5-swagger ^11.1</code> — documentation OpenAPI",
+      "codeSize": "1 fichier route (58 lignes) + annotations dispersées",
+      "quality": "Préfixe de version <code>v1</code> et factorisation <code>auth:sanctum</code> corrects.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> <strong>Routes dupliquées</strong> (<code>/personnes</code> POST vs <code>/identite/personnes</code> ; <code>/comptes</code> vs <code>/identite/comptes</code> ; <code>/comptes/{user}/roles</code> vs <code>/acces/comptes/{user}/roles</code> vs <code>/comptes/{compteId}/roles</code> ; <code>/audit-logs</code> vs <code>/audit/logs</code> ; <code>POST /personnes/{personne}/departements</code> déclarée 2×) ; <strong>aucun middleware de permission par route</strong> ; documentation OpenAPI inline alourdissant les contrôleurs.<br><strong>定论判决：<span style=\"color:var(--yellow)\">提纯合并</span></strong>",
+      "activity": "Actif."
+    },
+    {
+      "name": "Backend",
+      "path": "backend/tests/Feature/ (15 fichiers), backend/tests/Unit/ (2)",
+      "verdict": "核心基石",
+      "function": "Couverture des parcours Acces (rôles, permissions, attributions, vérif. droit), Auth (cookie), Identite (création/suppression), Organisation (site, département, affectation).",
+      "coreClasses": "<code>TestCase</code> / <code>Acces/*</code>",
+      "deps": "Teste l'API de bout en bout (Feature).",
+      "thirdParty": "<code>phpunit/phpunit ^12.5</code> — exécution<br><code>mockery/mockery ^1.6</code> — doubles",
+      "codeSize": "17 fichiers, ~1 100 lignes",
+      "quality": "Bonne couverture des flux RBAC ; jeux de données via <code>Phase0ScenarioSeeder</code>.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Aucun test des rôles/permissions d'accès au niveau *route* (puisque aucune autorisation par route n'existe) ; pas de tests de charge/pagination.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "Actif."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/auth/ (LoginPage, api, hooks, accessScope, orgRoles, loginSchema) + stores/authStore.ts",
+      "verdict": "核心基石",
+      "function": "Écran de connexion, gestion de session (Zustand), portée d'accès (<code>accessScope</code>), rôles organisationnels (<code>orgRoles</code>).",
+      "coreClasses": "<code>authStore</code> / <code>accessScope</code> / <code>LoginPage</code>",
+      "deps": "Dépend de <code>lib/apiClient</code> et <code>lib/permissions</code> ; pilote tous les guards de routes.",
+      "thirdParty": "<code>zustand ^5.0</code> — state global<br><code>react-hook-form ^7.87</code> + <code>@hookform/resolvers</code> + <code>zod ^4.5</code> — formulaires/validation<br><code>jwt-decode ^4.0</code> — (présent malgré une auth par cookie, sans JWT)",
+      "codeSize": "7 fichiers, ~150 lignes de code",
+      "quality": "Séparation store/hooks/schema claire.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> <code>jwt-decode</code> embarqué mais l'API n'émet pas de JWT (dépendance inutile).<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/personnes/ (18 fichiers)",
+      "verdict": "核心基石",
+      "function": "Liste + fiche personne, création/édition, gestion photos, détection de doublons, rattachement familles, impression de fiche.",
+      "coreClasses": "<code>PersonnesPage</code> / <code>duplicates</code>",
+      "deps": "Consomme <code>features/familles</code>, <code>lib/apiClient</code> ; alimente <code>departements</code> (équipes).",
+      "thirdParty": "<code>@tanstack/react-query ^5.102</code> — cache/fetch<br><code>@tanstack/react-table ^9.2</code> — tableaux<br><code>react-dropzone ^20.1</code> — upload photos<br><code>react-hook-form</code> + <code>zod</code>",
+      "codeSize": "18 fichiers, ~135 KB",
+      "quality": "Découpage clair, tests unitaires (api, duplicates, fiche, printFiche).<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Fonctions <code>printFiche</code>/duplication côté client ; dépend de l'API personnes qui, elle, ne gère pas encore photos/familles en base.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-17."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/comptes/ (10 fichiers)",
+      "verdict": "核心基石",
+      "function": "Liste/fiche des comptes, création, gestion statut, affectation de rôles.",
+      "coreClasses": "<code>ComptesPage</code> / <code>statut</code>",
+      "deps": "Dépend de <code>features/roles</code> et <code>features/permissions</code> (dialogues de rôle) ; <code>lib/apiClient</code>.",
+      "thirdParty": "<code>@tanstack/react-query</code>, <code>@radix-ui/react-dialog</code>, <code>react-hook-form</code>, <code>zod</code>",
+      "codeSize": "10 fichiers, ~68 KB",
+      "quality": "Cohérent avec le reste (feature-sliced).<br><span style=\"color:var(--yellow)\">Tech Debt:</span> La création de compte dépend d'une route backend existante mais l'affectation de rôle se fait via 3 routes dupliquées.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-17."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/departements/ (38 fichiers — la plus grosse feature)",
+      "verdict": "重塑提取",
+      "function": "Fiche département + <strong>panneaux</strong> : activités, budget, équipe, objectifs, présences, projets, rapports, décisions, pilotage consolidé DGE, notifications d'activité.",
+      "coreClasses": "<code>DepartementsPage</code> / <code>ActivitesPanel</code> / <code>budget</code>",
+      "deps": "Dépend de <code>personnes</code>, <code>lib/permissions</code>, <code>lib/writeAccess</code>, <code>recharts</code> ; <strong>dépend fortement de capacité backend inexistante</strong>.",
+      "thirdParty": "<code>recharts ^3.10</code> — graphiques budget/évolution<br><code>@tanstack/react-query</code>, <code>@radix-ui/react-tabs</code>, <code>zod</code>",
+      "codeSize": "38 fichiers, ~228 KB",
+      "quality": "Feature très riche mais bien sous-découpée (logique métier en modules purs testés).<br><span style=\"color:var(--yellow)\">Tech Debt:</span> <strong>Désalignement majeur front/back</strong> — l'API n'expose que <code>GET/POST /departements</code> et l'affectation ; budget, présences, projets, rapports, décisions, objectifs n'ont <strong>aucun</strong> endpoint ni modèle (<code>aucune trace de Budget/Projet/Presence dans backend/app</code>). Ces écrans sont alimentés par données locales/mocks.<br><strong>定论判决：<span style=\"color:var(--red)\">重塑提取</span></strong>",
+      "activity": "2026-10-17."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/familles/ (11 fichiers)",
+      "verdict": "重塑提取",
+      "function": "Liste/fiche familles, création, rôles familiaux, activités et évolution.",
+      "coreClasses": "<code>FamillesPage</code> / <code>roles</code>",
+      "deps": "Dépend de <code>personnes</code> ; <strong>aucun modèle <code>Famille</code> côté backend</strong>.",
+      "thirdParty": "<code>@tanstack/react-query</code>, <code>react-hook-form</code>, <code>zod</code>, <code>@radix-ui/react-dialog</code>",
+      "codeSize": "11 fichiers, ~74 KB",
+      "quality": "Structure identique aux autres features.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Domaine entièrement côté client — <code>Famille</code>/<code>FamilleRole</code> inexistants en base et en API (mocks MSW uniquement).<br><strong>定论判决：<span style=\"color:var(--red)\">重塑提取</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/roles/ (8 fichiers)",
+      "verdict": "核心基石",
+      "function": "Liste/fiche rôles, création/édition/suppression, association de permissions.",
+      "coreClasses": "<code>RolesPage</code> / <code>api</code>",
+      "deps": "Consomme directement <code>Acces</code> backend (routes rôles) ; utilisé par <code>comptes</code>.",
+      "thirdParty": "<code>@tanstack/react-query</code>, <code>react-hook-form</code>, <code>zod</code>",
+      "codeSize": "8 fichiers, ~39 KB",
+      "quality": "Aligné avec les 5 endpoints rôles du backend.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Faible ; attention à la duplication de routes backend lors du refactor.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/permissions/ (10 fichiers)",
+      "verdict": "核心基石",
+      "function": "Liste permissions, création/édition/suppression, dialogue d'accès (titulaires), libellés.",
+      "coreClasses": "<code>PermissionsPage</code> / <code>labels</code>",
+      "deps": "Aligné sur <code>Acces</code> backend (<code>GET/POST/PATCH/DELETE /permissions</code>, <code>/permissions/{id}/comptes</code>).",
+      "thirdParty": "<code>@tanstack/react-query</code>, <code>react-hook-form</code>, <code>zod</code>, <code>@radix-ui/react-dialog</code>",
+      "codeSize": "10 fichiers, ~53 KB",
+      "quality": "Bonne correspondance 1:1 avec l'API.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> <code>labels.ts</code> duplique la sémantique module/action également codée côté backend.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/sites/ (7 fichiers)",
+      "verdict": "核心基石",
+      "function": "Liste des sites (églises/campus), création, formulaire.",
+      "coreClasses": "<code>SitesPage</code>",
+      "deps": "Aligné sur <code>Organisation/SiteController</code> (index/store seulement).",
+      "thirdParty": "<code>@tanstack/react-query</code>, <code>react-hook-form</code>, <code>zod</code>",
+      "codeSize": "7 fichiers, ~25 KB",
+      "quality": "Simple et cohérent.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Backend ne fournit ni <code>show/update/destroy</code> pour un site.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-17."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/notifications/ (13 fichiers)",
+      "verdict": "重塑提取",
+      "function": "Boîte de réception, filtres, circulation, e-mails, alertes, demandes superviseur/chef.",
+      "coreClasses": "<code>NotificationsPage</code>",
+      "deps": "Dépend de <code>lib/writeAccess</code>, <code>features/auth/orgRoles</code>, <code>lib/permissions</code> ; <strong>aucun endpoint backend</strong>.",
+      "thirdParty": "<code>zustand</code> (via store global), <code>@tanstack/react-query</code>",
+      "codeSize": "13 fichiers, ~66 KB",
+      "quality": "Logique de droits correcte, mais entièrement côté client.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> <strong>État volatile</strong> — <code>store.ts</code> garde les demandes dans un tableau mémoire (<code>reset</code> au rechargement) ; aucune persistance, aucun modèle backend.<br><strong>定论判决：<span style=\"color:var(--red)\">重塑提取</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/features/audit/ (7 fichiers)",
+      "verdict": "核心基石",
+      "function": "Liste des logs d'audit, fiche détail, libellés d'événements.",
+      "coreClasses": "<code>AuditPage</code>",
+      "deps": "Aligné sur <code>Audit/AuditLogController</code>.",
+      "thirdParty": "<code>@tanstack/react-query</code>",
+      "codeSize": "7 fichiers, ~17 KB",
+      "quality": "Lecture seule, cohérent.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Faible.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/components/ui/ + components/layout/ + components/brand/",
+      "verdict": "核心基石",
+      "function": "Primitives UI réutilisables (Button, Input, Select, Dialog, Alert, FormField), coquille applicative (AppLayout, SidebarNav, PageTransition), motif de marque (GerbeMotif).",
+      "coreClasses": "<code>Button</code> / <code>AppLayout</code>",
+      "deps": "Consommé par toutes les features ; dépend de Radix + <code>tailwind-merge</code>/<code>clsx</code>.",
+      "thirdParty": "<code>@radix-ui/*</code> (dialog, dropdown-menu, select, tabs, toast)<br><code>tailwindcss ^4.3</code> (via <code>@tailwindcss/vite</code>)<br><code>clsx</code> + <code>tailwind-merge</code>, <code>lucide-react</code>",
+      "codeSize": "10 fichiers, ~30 KB",
+      "quality": "Design system maison propre, primitives headless Radix.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Aucun (composants récents) ; Tailwind v4 + Radix v1 = stack moderne.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/lib/ (9 fichiers)",
+      "verdict": "核心基石",
+      "function": "Client HTTP (axios + XSRF + gestion 401), normalisation d'erreurs API, catalogue de permissions, logique de droit d'écriture, codes de rôles, client React Query.",
+      "coreClasses": "<code>apiClient</code> / <code>apiError</code> / <code>permissions</code> / <code>queryClient</code>",
+      "deps": "Dépend de <code>stores/authStore</code> ; consommé par toutes les features.",
+      "thirdParty": "<code>axios ^1.20</code>, <code>@tanstack/react-query ^5.102</code>",
+      "codeSize": "9 fichiers, ~14 KB",
+      "quality": "Bonne séparation transport / erreurs / autorisation.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> La logique de droits est <strong>réimplémentée en TypeScript</strong> (<code>permissions.ts</code>, <code>writeAccess.ts</code>) en plus du backend — risque de divergence avec le RBAC serveur.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/routes/ (8 fichiers)",
+      "verdict": "核心基石",
+      "function": "Table de routage, navigation latérale, guards <code>ProtectedRoute</code>, <code>PermissionRoute</code>, <code>DepartementAccessRoute</code>, <code>FamilleAccessRoute</code>, <code>PilotageDgeRoute</code>.",
+      "coreClasses": "<code>AppRoutes</code> / <code>ProtectedRoute</code>",
+      "deps": "Dépend de <code>features/auth</code> et <code>lib/permissions</code> ; enveloppe toutes les pages.",
+      "thirdParty": "<code>react-router-dom ^7.18</code>",
+      "codeSize": "8 fichiers, ~15 KB",
+      "quality": "Guards composables et granulaires (par permission, par département, par famille, DGE).<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Autorisation <strong>exclusivement côté client</strong> pour l'UI (le backend ne revérifie pas le droit).<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-17."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/mocks/ (15 fichiers) + public/mockServiceWorker.js",
+      "verdict": "提纯合并",
+      "function": "Handlers MSW simulant toute l'API (access, audit, compte, departement, famille, permission, personne, role, site) + base fixtures + RBAC simulé.",
+      "coreClasses": "<code>handlers</code> / <code>*Handlers.ts</code>",
+      "deps": "Utilisé en dev (<code>VITE_USE_MOCKS</code>) et tests ; <strong>duplique le contrat de l'API réelle</strong>.",
+      "thirdParty": "<code>msw ^2.15</code> — mocking réseau (dev + Vitest)",
+      "codeSize": "15 fichiers, ~131 KB",
+      "quality": "Excellent outil de développement front sans backend.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> <strong>Risque de dérive de contrat</strong> — les mocks réimplémentent des domaines (familles, notifications, budget) qui n'existent pas côté serveur, ce qui masque le désalignement front/back.<br><strong>定论判决：<span style=\"color:var(--yellow)\">提纯合并</span></strong>",
+      "activity": "2026-10-03."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/types/api.ts (généré) + types/index.ts",
+      "verdict": "核心基石",
+      "function": "Types TypeScript générés depuis <code>openapi/openapi-phase-0.yaml</code> (<code>npm run api:types</code>).",
+      "coreClasses": "<code>types/api.ts</code> / <code>types/index.ts</code>",
+      "deps": "Produit par <code>openapi-typescript</code> à partir du contrat OpenAPI du backend (l5-swagger).",
+      "thirdParty": "<code>openapi-typescript ^7.13</code> — génération",
+      "codeSize": "2 fichiers",
+      "quality": "Contrat typé de bout en bout (très bon point pour la fiabilité).<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Le fichier OpenAPI source (« phase 0 ») doit être régénéré après chaque évolution backend, sinon drift silencieux.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "Non daté (généré)."
+    },
+    {
+      "name": "Frontend",
+      "path": "frontend/src/pages/ (4 fichiers)",
+      "verdict": "核心基石",
+      "function": "Tableau de bord, page interdite (403), page introuvable (404), page « bientôt disponible ».",
+      "coreClasses": "<code>DashboardPage</code>",
+      "deps": "Dépend de <code>components/layout</code> et <code>recharts</code> (dashboard) ; monté par <code>routes</code>.",
+      "thirdParty": "<code>recharts ^3.10</code> — KPI/graphiques du dashboard",
+      "codeSize": "4 fichiers, ~5 KB",
+      "quality": "Clair et minimal.<br><span style=\"color:var(--yellow)\">Tech Debt:</span> Faible.<br><strong>定论判决：<span style=\"color:var(--green)\">核心基石</span></strong>",
+      "activity": "2026-10-03."
+    }
+  ],
+  "triage": [
+    {
+      "module": "backend/Auth",
+      "function": "Sessions Sanctum, login/logout/me",
+      "thirdParty": "Sanctum 4.3, Laravel 13",
+      "deps": "amont: User ; aval: toute la SPA",
+      "activity": "Récent",
+      "quality": "Propre, throttle OK ; <code>User.name</code> redondant",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "backend/Acces",
+      "function": "RBAC rôles/permissions/affectations",
+      "thirdParty": "Spatie Permission 8.3, QueryBuilder 7.3",
+      "deps": "aval: frontend permissions/roles",
+      "activity": "Très récent",
+      "quality": "Service clean MAIS autorisation par route absente",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "backend/Identite",
+      "function": "Personnes & comptes",
+      "thirdParty": "Intervention Image 4.3, Flysystem S3 3.35",
+      "deps": "aval: Acces, Organisation, Audit",
+      "activity": "Récent",
+      "quality": "Intégrité OK ; routes personnes dupliquées",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "backend/Organisation",
+      "function": "Sites & départements",
+      "thirdParty": "QueryBuilder 7.3",
+      "deps": "amont: Identite ; aval: départements front",
+      "activity": "Récent",
+      "quality": "API plus pauvre que la SPA (pas de show/update)",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "backend/Audit",
+      "function": "Journal d'audit",
+      "thirdParty": "Owen-It Auditing 14",
+      "deps": "transverse",
+      "activity": "Récent",
+      "quality": "Lecture seule (bon) ; 2 routes synonymes",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "backend API Layer",
+      "function": "routes/api.php + OpenAPI",
+      "thirdParty": "l5-swagger 11.1",
+      "deps": "contrat de tous les modules",
+      "activity": "Actif",
+      "quality": "Routes dupliquées, pas de middleware permission",
+      "verdict": "提纯合并"
+    },
+    {
+      "module": "backend/Tests",
+      "function": "Tests Feature/Unit",
+      "thirdParty": "PHPUnit 12.5, Mockery 1.6",
+      "deps": "vérifie l'API",
+      "activity": "Actif",
+      "quality": "Bonne couverture RBAC ; pas de tests d'autorisation",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/features/auth",
+      "function": "Login, session, scope d'accès",
+      "thirdParty": "Zustand 5, RHF 7.8, Zod 4.5",
+      "deps": "pilote tous les guards",
+      "activity": "2026-10-03",
+      "quality": "<code>jwt-decode</code> inutile (auth cookie)",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/features/personnes",
+      "function": "Liste/fiche, doublons, photos, print",
+      "thirdParty": "React Query 5, Table 9, Dropzone 20",
+      "deps": "dépend familles & API personnes",
+      "activity": "2026-10-17",
+      "quality": "Riche, testé ; photos non persistées en base",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/features/comptes",
+      "function": "Comptes + affectation rôles",
+      "thirdParty": "React Query, Radix Dialog, RHF, Zod",
+      "deps": "dépend roles/permissions",
+      "activity": "2026-10-17",
+      "quality": "Cohérent ; 3 routes rôles dupliquées côté API",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/features/departements",
+      "function": "Fiche + budget/présence/projets/DGE",
+      "thirdParty": "Recharts 3.10, React Query, Radix Tabs",
+      "deps": "dépend personnes ; API incomplète",
+      "activity": "2026-10-17",
+      "quality": "Désalignement majeur : 7 sous-domaines sans backend",
+      "verdict": "重塑提取"
+    },
+    {
+      "module": "frontend/features/familles",
+      "function": "Familles, rôles familiaux, activités",
+      "thirdParty": "React Query, RHF, Zod, Radix",
+      "deps": "dépend personnes ; pas de modèle backend",
+      "activity": "2026-10-03",
+      "quality": "Domaine 100% client (mocks)",
+      "verdict": "重塑提取"
+    },
+    {
+      "module": "frontend/features/roles",
+      "function": "CRUD rôles + permissions",
+      "thirdParty": "React Query, RHF, Zod",
+      "deps": "aligné API Acces",
+      "activity": "2026-10-03",
+      "quality": "1:1 avec l'API, simple",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/features/permissions",
+      "function": "CRUD permissions + titulaires",
+      "thirdParty": "React Query, RHF, Zod, Radix",
+      "deps": "aligné API Acces",
+      "activity": "2026-10-03",
+      "quality": "1:1 avec l'API ; labels dupliquent le backend",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/features/sites",
+      "function": "Liste/création sites",
+      "thirdParty": "React Query, RHF, Zod",
+      "deps": "aligné API Organisation",
+      "activity": "2026-10-17",
+      "quality": "Simple ; backend sans update/delete",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/features/notifications",
+      "function": "Inbox, demandes superviseur",
+      "thirdParty": "Zustand, React Query",
+      "deps": "dépend auth/permissions ; <strong>pas d'API</strong>",
+      "activity": "2026-10-03",
+      "quality": "État 100% mémoire, perdu au reload",
+      "verdict": "重塑提取"
+    },
+    {
+      "module": "frontend/features/audit",
+      "function": "Liste/détail logs",
+      "thirdParty": "React Query",
+      "deps": "aligné API Audit",
+      "activity": "2026-10-03",
+      "quality": "Lecture seule, propre",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/components",
+      "function": "Design system + layout + marque",
+      "thirdParty": "Radix, Tailwind 4, clsx/tailwind-merge, lucide",
+      "deps": "consommé par toutes les features",
+      "activity": "2026-10-03",
+      "quality": "Design system moderne et cohérent",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/lib",
+      "function": "apiClient, erreurs, permissions, droits",
+      "thirdParty": "axios 1.20, React Query 5",
+      "deps": "cœur transverse",
+      "activity": "2026-10-03",
+      "quality": "Bon transport ; droits dupliqués du serveur",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/routes",
+      "function": "Routing + guards d'accès",
+      "thirdParty": "react-router-dom 7.18",
+      "deps": "dépend auth/permissions",
+      "activity": "2026-10-17",
+      "quality": "Guards granulaires mais client-only",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/mocks",
+      "function": "MSW : simulation complète API",
+      "thirdParty": "MSW 2.15",
+      "deps": "dev + tests",
+      "activity": "2026-10-03",
+      "quality": "Masque le désalignement front/back",
+      "verdict": "提纯合并"
+    },
+    {
+      "module": "frontend/types",
+      "function": "Types générés OpenAPI",
+      "thirdParty": "openapi-typescript 7.13",
+      "deps": "contrat backend",
+      "activity": "Généré",
+      "quality": "Contrat typé bout-en-bout",
+      "verdict": "核心基石"
+    },
+    {
+      "module": "frontend/pages",
+      "function": "Dashboard, 403, 404, ComingSoon",
+      "thirdParty": "Recharts 3.10",
+      "deps": "dépend layout",
+      "activity": "2026-10-03",
+      "quality": "Minimal et clair",
+      "verdict": "核心基石"
+    }
+  ],
+  "thirdPartyDeps": [
+    {
+      "name": "laravel/framework",
+      "version": "^13.17",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Tous modules backend",
+      "usage": "Socle HTTP/ORM/queue",
+      "assessment": "À jour"
+    },
+    {
+      "name": "laravel/sanctum",
+      "version": "^4.3",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Auth",
+      "usage": "Auth SPA par cookie",
+      "assessment": "À jour"
+    },
+    {
+      "name": "spatie/laravel-permission",
+      "version": "^8.3",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Acces",
+      "usage": "Rôles/permissions",
+      "assessment": "À jour"
+    },
+    {
+      "name": "spatie/laravel-query-builder",
+      "version": "^7.3",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Acces, Organisation",
+      "usage": "Filtres/tri des listes",
+      "assessment": "À jour"
+    },
+    {
+      "name": "owen-it/laravel-auditing",
+      "version": "^14.0",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Audit",
+      "usage": "Audit automatique Eloquent",
+      "assessment": "À jour"
+    },
+    {
+      "name": "darkaonline/l5-swagger",
+      "version": "^11.1",
+      "location": "backend/vendor + resources/views/vendor",
+      "size": "6.14 KB (vues)",
+      "usedBy": "API Layer",
+      "usage": "OpenAPI/Swagger",
+      "assessment": "À jour"
+    },
+    {
+      "name": "intervention/image",
+      "version": "^4.3",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Identite",
+      "usage": "Traitement photos",
+      "assessment": "À jour"
+    },
+    {
+      "name": "league/flysystem-aws-s3-v3",
+      "version": "^3.35",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Identite",
+      "usage": "Stockage S3/MinIO",
+      "assessment": "À jour"
+    },
+    {
+      "name": "predis/predis",
+      "version": "^3.6",
+      "location": "backend/vendor",
+      "size": "—",
+      "usedBy": "Cache/queue/session",
+      "usage": "Client Redis",
+      "assessment": "À jour"
+    },
+    {
+      "name": "phpunit/phpunit",
+      "version": "^12.5",
+      "location": "backend/vendor (dev)",
+      "size": "—",
+      "usedBy": "Tests",
+      "usage": "Exécution tests",
+      "assessment": "À jour"
+    },
+    {
+      "name": "laravel/pint",
+      "version": "^1.27",
+      "location": "backend/vendor (dev)",
+      "size": "—",
+      "usedBy": "Qualité",
+      "usage": "Formatter PHP",
+      "assessment": "À jour"
+    },
+    {
+      "name": "react / react-dom",
+      "version": "^19.2",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "Tout le frontend",
+      "usage": "UI runtime",
+      "assessment": "À jour"
+    },
+    {
+      "name": "react-router-dom",
+      "version": "^7.18",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "routes",
+      "usage": "Routing SPA",
+      "assessment": "À jour"
+    },
+    {
+      "name": "@tanstack/react-query",
+      "version": "^5.102",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "Toutes features",
+      "usage": "Data fetching/cache",
+      "assessment": "À jour"
+    },
+    {
+      "name": "@tanstack/react-table",
+      "version": "^9.2",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "personnes",
+      "usage": "Tableaux",
+      "assessment": "À jour"
+    },
+    {
+      "name": "axios",
+      "version": "^1.20",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "lib/apiClient",
+      "usage": "Client HTTP",
+      "assessment": "À jour"
+    },
+    {
+      "name": "zod",
+      "version": "^4.5",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "Formulaires",
+      "usage": "Validation",
+      "assessment": "À jour"
+    },
+    {
+      "name": "react-hook-form",
+      "version": "^7.87",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "Formulaires",
+      "usage": "Gestion formulaires",
+      "assessment": "À jour"
+    },
+    {
+      "name": "zustand",
+      "version": "^5.0",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "auth, notifications",
+      "usage": "State global",
+      "assessment": "À jour"
+    },
+    {
+      "name": "@radix-ui/*",
+      "version": "^1.x",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "components, dialogs",
+      "usage": "Primitives a11y",
+      "assessment": "À jour"
+    },
+    {
+      "name": "tailwindcss",
+      "version": "^4.3",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "components",
+      "usage": "Styles utilitaires",
+      "assessment": "À jour"
+    },
+    {
+      "name": "recharts",
+      "version": "^3.10",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "departements, pages",
+      "usage": "Graphiques",
+      "assessment": "À jour"
+    },
+    {
+      "name": "msw",
+      "version": "^2.15",
+      "location": "frontend/node_modules (dev)",
+      "size": "—",
+      "usedBy": "mocks, tests",
+      "usage": "Mock réseau",
+      "assessment": "À jour"
+    },
+    {
+      "name": "vitest",
+      "version": "^5.0",
+      "location": "frontend/node_modules (dev)",
+      "size": "—",
+      "usedBy": "33 tests front",
+      "usage": "Tests unitaires",
+      "assessment": "À jour"
+    },
+    {
+      "name": "dompurify",
+      "version": "^3.4",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "(sécurité rendu)",
+      "usage": "Assainissement HTML",
+      "assessment": "À jour"
+    },
+    {
+      "name": "jwt-decode",
+      "version": "^4.0",
+      "location": "frontend/node_modules",
+      "size": "—",
+      "usedBy": "auth",
+      "usage": "Décodage JWT",
+      "assessment": "<strong>Inutile</strong> (auth par cookie, pas de JWT)"
+    }
+  ],
+  "summary": {
+    "profile": [
+      "Monorepo à deux « sites » : backend Laravel 11 (API REST versionnée `/api/v1`) et frontend React 19/TypeScript/Vite, orchestrés par Docker Compose (PostgreSQL 16, Redis 7, MinIO, Mailpit).",
+      "Répartition techno : C/C++ 0 文件, Java/Android 0 文件, iOS 0 文件, Web/JS/TS 184 文件 côté frontend ; backend 92 fichiers PHP.",
+      "Trois bibliothèques transverses structurent le domaine : Spatie Permission (RBAC), owen-it Auditing (journal), l5-swagger (contrat OpenAPI), avec un typage bout-en-bout généré (`types/api.ts`).",
+      "Frontend nettement en avance sur le backend : la SPA expose 10 features alors que l'API n'en couvre réellement que 5 (auth, acces, identite, organisation, audit).",
+      "Qualité globale élevée sur les modules alignés : séparation contrôleur/service/resource, validation Zod/RHF côté client, FormRequests côté serveur, tests des deux côtés.",
+      "Trois « bibliothèques tierces » embarquées côté backend représentent 三方库约 111 MB (dossier `vendor/`, 14 774 fichiers) — normal pour Laravel, mais 95 % du dépôt."
+    ],
+    "risks": [
+      "Autorisation non appliquée côté serveur — tous les `FormRequest::authorize()` renvoient `true` et les routes ne portent que `auth:sanctum` ; l'accès dépend de guards *client*. Toute personne authentifiée peut appeler les endpoints de gestion des rôles/permissions/comptes. Risque IDOR/élévation de privilèges.",
+      "Désalignement front/back majeur — `departements` (budget, présence, projets, rapports, décisions, objectifs), `familles` et `notifications` consomment des domaines sans modèle ni endpoint backend ; ces écrans s'appuient sur des mocks/données locales.",
+      "État volatile des notifications — `features/notifications/store.ts` conserve les demandes dans un tableau mémoire, remis à zéro à chaque rechargement : aucune persistance.",
+      "Routes API dupliquées — `/personnes` vs `/identite/personnes`, `/comptes` vs `/identite/comptes`, 3 variantes de `/comptes/{user}/roles`, `/audit-logs` vs `/audit/logs`, `POST /personnes/{personne}/departements` déclarée 2×.",
+      "Logique d'autorisation dupliquée — `lib/permissions.ts` et `lib/writeAccess.ts` réimplémentent le RBAC en TypeScript, en parallèle du backend : risque de divergence silencieuse.",
+      "Secrets/infra en clair — `docker-compose.yml` et `.env.example` contiennent des identifiants par défaut triviaux (`erp_password`, `redis_password`, `minio_secret`, `admin/admin`), et `APP_DEBUG=true` ; acceptables en local, interdits en production.",
+      "Dette de contrat — `types/api.ts` généré depuis un OpenAPI « phase 0 » doit être régénéré à chaque évolution backend, sinon drift de types invisible.",
+      "Dépendance inutile — `jwt-decode` embarqué alors que l'authentification est par cookie Sanctum sans JWT."
+    ],
+    "actions": [
+      "P0 — Sécuriser l'autorisation : ajouter des middlewares/policies Laravel par route (permission Spatie requise par endpoint) et faire retourner un vrai verdict aux `authorize()` ; couvrir par des tests Feature « accès refusé ».",
+      "P0 — Ne pas exposer les écrans sans backend : soit masquer/flaguer les features sans API (budget, présence, projets, familles, notifications) derrière une feature-flag, soit prioriser leurs endpoints.",
+      "P1 — Consolider le routage : supprimer les routes dupliquées et figer un nommage unique (`/identite/*` ou `/personnes|comptes`, pas les deux) ; documenter dans `routes/api.php`.",
+      "P1 — Persister les notifications : créer modèle + endpoints (ou retirer la feature) pour sortir de l'état mémoire.",
+      "P1 — Unifier le modèle d'identité : supprimer `User.name` au profit de `Personne.nom`, et faire dériver les droits front du serveur (endpoint d'en-tête de capacités) plutôt que de réimplémenter le RBAC.",
+      "P2 — Durcir l'infra : sortir les secrets du compose (variables d'environnement / `.env` non versionné), `APP_DEBUG=false` en prod, et ajouter un `composer audit` / `npm audit` au pipeline.",
+      "P2 — Industrialiser le contrat : régénérer `types/api.ts` en CI et faire échouer le build si le contrat OpenAPI change sans régénération ; retirer `jwt-decode`.",
+      "P2 — Nettoyage : purger `storage/` des artefacts (`api-docs`, logs, cache) et vérifier `.gitignore`."
+    ]
+  },
+  "deep": null,
+  "hasDeep": false,
+  "dualScan": null,
+  "hasDualScan": false,
+  "gitActivity": [],
+  "LANG": {
+    "title_report": "Source Code Asset Audit Report",
+    "title_index": "Source Code Asset Overview",
+    "title_dual": "Dual-Scan Cross-Verification Report",
+    "target_path": "Target Path",
+    "scan_date": "Scan Date",
+    "verify_date": "Verification Date",
+    "back_to_index": "Back to Overview",
+    "no_data": "No data",
+    "verdict_core": "Core",
+    "verdict_merge": "Purify & Merge",
+    "verdict_rebuild": "Reshape",
+    "verdict_retire": "Retire",
+    "stat_subprojects": "Sub-projects",
+    "stat_total_files": "Source Files",
+    "stat_modules": "Modules Verified",
+    "stat_agree": "Agreed",
+    "stat_disagree": "Disputed",
+    "stat_agree_rate": "Agreement Rate",
+    "sec_subprojects": "Sub-projects",
+    "sec_tree": "Asset Tree",
+    "sec_modules": "Module Descriptions",
+    "sec_module_details": "Module Details",
+    "sec_triage": "Asset Triage Table",
+    "sec_deep": "Deep Analysis",
+    "sec_cross": "Cross-Module Review",
+    "sec_dual": "Dual-Scan Cross-Verification",
+    "sec_summary": "Audit Summary",
+    "sec_tech_stack": "Tech Stack Distribution",
+    "sec_third_party": "Third-Party Dependencies",
+    "sec_unique_findings": "Agent-2 Unique Findings",
+    "sec_comp_table": "Full Comparison Table",
+    "field_function": "Capabilities",
+    "field_core_classes": "Core Code Modules",
+    "field_deps": "Dependencies",
+    "field_third_party": "Third-Party Libs",
+    "field_code_size": "Code Size",
+    "field_quality": "Quality Assessment",
+    "field_activity": "Activity",
+    "field_function_matrix": "Capability Matrix",
+    "field_core_cls": "Core Classes",
+    "field_dep_rel": "Dependencies",
+    "field_third_lib": "Third-Party",
+    "col_module": "Module",
+    "col_function": "Core Function",
+    "col_third_party": "Third-Party Deps",
+    "col_deps": "Dependencies",
+    "col_activity": "Activity",
+    "col_quality": "Quality",
+    "col_verdict": "Verdict",
+    "col_lib_name": "Library",
+    "col_version": "Version",
+    "col_location": "Location",
+    "col_size": "Size",
+    "col_ref_modules": "Used By",
+    "col_usage": "Usage",
+    "col_assessment": "Assessment",
+    "cross_overlap": "Capability Overlap Map",
+    "cross_topology": "Dependency Topology",
+    "cross_revision": "Verdict Revisions",
+    "cross_actions": "Refactoring Priority",
+    "cross_bugs": "Common Bug Patterns (Deep)",
+    "cross_risks": "Global Critical Risks",
+    "deep_files": "Files Read",
+    "deep_thread": "Thread Safety",
+    "deep_memory": "Memory Management",
+    "deep_error": "Error Handling",
+    "deep_api": "API Consistency",
+    "deep_extra": "Deep Supplementary Findings",
+    "deep_revised": "Verdict Revisions",
+    "summary_profile": "Project Profile",
+    "summary_risks": "Key Risks",
+    "summary_actions": "Priority Actions",
+    "agent1_label": "Agent-1 · Primary Scanner",
+    "agent2_label": "Agent-2 · Independent Verifier",
+    "systemic_finding": "Systemic Finding",
+    "ai_dispute": "AI Dispute Resolution",
+    "filter_all": "All",
+    "filter_disagree": "Disputed",
+    "filter_agree": "Agreed",
+    "filter_reviewed": "Reviewed",
+    "filter_unreviewed": "Unreviewed",
+    "search_placeholder": "Search module...",
+    "click_detail": "Click for details",
+    "human_review": "Human Review",
+    "override_verdict": "Override Verdict",
+    "keep_ai": "— Keep AI verdict —",
+    "note": "Notes",
+    "note_placeholder": "Review notes...",
+    "proc_ref": "Processing Reference",
+    "proc_ref_placeholder": "Combine agent findings here as reference for module repair/refactoring...",
+    "btn_copy_quality": "Copy Quality",
+    "btn_copy_full": "Copy Full",
+    "copy_a1_quality": "Copy Agent-1 quality assessment to processing reference",
+    "copy_a2_full": "Copy Agent-2 full content to processing reference",
+    "toast_copied": "content copied to reference",
+    "mark_reviewed": "Mark as Reviewed",
+    "reviewed": "Reviewed",
+    "pending": "Pending",
+    "human_override": "Human Override",
+    "ai_final": "AI Final",
+    "status": "Status",
+    "n_reviewed": "reviewed",
+    "n_overrides": "overridden",
+    "export_btn": "Export Decisions",
+    "import_btn": "Import Decisions",
+    "clear_btn": "Clear",
+    "import_title": "Import Human Decisions",
+    "import_desc": "Select a previously exported human-decisions.json file to restore review states.",
+    "import_drop": "Click to select file or drag here",
+    "cancel": "Cancel",
+    "confirm_clear": "Clear all human review records? This cannot be undone.",
+    "toast_exported": "Decisions exported as human-decisions.json",
+    "toast_cleared": "All review records cleared",
+    "toast_override": "overridden to",
+    "toast_restore": "restored to AI verdict",
+    "toast_mark_reviewed": "marked as reviewed",
+    "toast_unmark_reviewed": "unmarked review",
+    "toast_imported": "Imported decisions for {n} modules",
+    "import_error": "Import failed",
+    "no_modules_field": "No modules field",
+    "no_dual_data": "No dual-scan data",
+    "open_dual_report": "Open Full Dual-Scan Report",
+    "dual_desc": "The full dual-scan comparison report (with per-module Agent-1 vs Agent-2 analysis) is on a separate page.",
+    "verdict_distribution": "Verdict Distribution",
+    "files_unit": "files"
+  }
+};
+// __REPORT_END__
+
+var L = REPORT.LANG || {};
+
+function init() {
+  document.title = L.title_report || 'Asset Audit Report';
+  document.getElementById('reportTitle').innerHTML = (REPORT.title || L.title_report || 'Asset Audit Report') +
+    (REPORT.hasDeep ? ' <span class="deep-badge" style="font-size:13px;vertical-align:middle">DEEP</span>' : '') +
+    (REPORT.hasDualScan ? ' <span class="dual-badge" style="font-size:13px;vertical-align:middle">DUAL</span>' : '');
+  document.getElementById('scanTarget').textContent = (L.target_path||'Target') + ': ' + (REPORT.target || '—');
+  document.getElementById('scanDate').textContent = (L.scan_date||'Scan Date') + ': ' + (REPORT.date || '—');
+  if (REPORT.oldestSource || REPORT.newestSource) {
+    var range = (REPORT.oldestSource||'?') + ' ~ ' + (REPORT.newestSource||'?');
+    document.getElementById('dateRange').textContent = range;
+    document.getElementById('scanDates').style.display = '';
+  }
+  if (REPORT.desc) document.getElementById('scanDesc').textContent = REPORT.desc;
+  // Section titles
+  var _st = function(id,key,fb){ var e=document.getElementById(id); if(e) e.textContent=L[key]||fb; };
+  _st('secTechStack','sec_tech_stack','Tech Stack Distribution');
+  _st('secTree','sec_tree','Asset Tree');
+  _st('secModules','sec_module_details','Module Details');
+  _st('secTriage','sec_triage','Asset Triage Table');
+  _st('secThirdParty','sec_third_party','Third-Party Dependencies');
+  _st('secDeep','sec_deep','Deep Analysis');
+  _st('secDual','sec_dual','Dual-Scan');
+  _st('secSummary','sec_summary','Audit Summary');
+  // Triage table header
+  document.getElementById('triageHead').innerHTML = '<tr><th>'+(L.col_module||'Module')+'</th><th>'+(L.col_function||'Core Function')+'</th><th>'+(L.col_third_party||'Third-Party Deps')+'</th><th>'+(L.col_deps||'Dependencies')+'</th><th>'+(L.col_activity||'Activity')+'</th><th>'+(L.col_quality||'Quality')+'</th><th>'+(L.col_verdict||'Verdict')+'</th></tr>';
+  // Deps table header
+  document.getElementById('depsHead').innerHTML = '<tr><th>'+(L.col_lib_name||'Library')+'</th><th>'+(L.col_version||'Version')+'</th><th>'+(L.col_location||'Location')+'</th><th>'+(L.col_size||'Size')+'</th><th>'+(L.col_ref_modules||'Used By')+'</th><th>'+(L.col_usage||'Usage')+'</th><th>'+(L.col_assessment||'Assessment')+'</th></tr>';
+  // Filter bar
+  renderFilterBar();
+  renderStats(); renderStackBar(); renderTree(); renderModules(); renderTriage(); renderDeps(); renderDeep(); renderDualScan(); renderSummary();
+}
+function renderFilterBar() {
+  var vLabels = [L.verdict_core||'Core',L.verdict_merge||'Purify & Merge',L.verdict_rebuild||'Reshape',L.verdict_retire||'Retire'];
+  var vKeys = ['core','merge','rebuild','retire'];
+  var h = '<button class="filter-btn active" onclick="filterModules(\'all\', this)">'+(L.filter_all||'All')+'</button>';
+  vLabels.forEach(function(label,i){ h += '<button class="filter-btn" data-vkey="'+vKeys[i]+'" onclick="filterModules(\''+vKeys[i]+'\', this)">'+label+'</button>'; });
+  document.getElementById('filterBar').innerHTML = h;
+}
+function renderStats() {
+  document.getElementById('statsGrid').innerHTML = (REPORT.stats||[]).map(s =>
+    '<div class="stat-card"><div class="label">'+s.label+'</div><div class="value '+(s.color||'')+'">'+s.value+'</div></div>').join('');
+}
+function renderStackBar() {
+  var s = REPORT.stack || {};
+  var segs = [{cls:'seg-cpp',val:s.cpp||0,label:'C++'},{cls:'seg-java',val:s.java||0,label:'Java'},
+    {cls:'seg-ios',val:s.ios||0,label:'iOS'},{cls:'seg-web',val:s.web||0,label:'Web'},{cls:'seg-other',val:s.other||0,label:'Other'}].filter(function(x){return x.val>0;});
+  document.getElementById('stackBar').innerHTML = segs.map(function(x){
+    return '<div class="'+x.cls+' seg" style="width:'+x.val+'%">'+(x.val>=5?x.label+' '+x.val+'%':'')+'</div>';}).join('');
+}
+function renderTree() { document.getElementById('assetTree').innerHTML = REPORT.tree || (L.no_data||'No data'); }
+function renderModules() {
+  document.getElementById('moduleList').innerHTML = (REPORT.modules||[]).map(function(m){
+    var vc = verdictClass(m.verdict);
+    return '<div class="module-card" data-vkey="'+vc+'"><div class="module-title" onclick="this.parentElement.classList.toggle(\'open\')">'+
+      '<h3>'+m.name+' <span style="color:var(--text-dim);font-weight:400;font-size:13px">'+(m.path||'')+'</span></h3>'+
+      '<span class="badge badge-'+vc+'">'+m.verdict+'</span></div>'+
+      '<div class="module-detail"><table>'+
+      '<tr><td>'+(L.field_function||'Capabilities')+'</td><td>'+(m.function||'—')+'</td></tr>'+
+      '<tr><td>'+(L.field_core_classes||'Core Code Modules')+'</td><td>'+(m.coreClasses||'—')+'</td></tr>'+
+      '<tr><td>'+(L.field_deps||'Dependencies')+'</td><td>'+(m.deps||'—')+'</td></tr>'+
+      '<tr><td>'+(L.field_third_party||'Third-Party Libs')+'</td><td>'+(m.thirdParty||'—')+'</td></tr>'+
+      '<tr><td>'+(L.field_code_size||'Code Size')+'</td><td>'+(m.codeSize||'—')+'</td></tr>'+
+      '<tr><td>'+(L.field_quality||'Quality Assessment')+'</td><td>'+(m.quality||'—')+'</td></tr>'+
+      '<tr><td>'+(L.field_activity||'Activity')+'</td><td>'+(m.activity||'—')+'</td></tr>'+
+      '</table></div></div>';}).join('');
+}
+function renderTriage() {
+  document.getElementById('triageBody').innerHTML = (REPORT.triage||[]).map(function(r){
+    return '<tr><td><strong>'+r.module+'</strong></td><td>'+r.function+'</td><td>'+r.thirdParty+'</td>'+
+      '<td>'+r.deps+'</td><td>'+r.activity+'</td><td>'+r.quality+'</td>'+
+      '<td class="verdict verdict-'+verdictClass(r.verdict)+'">'+r.verdict+'</td></tr>';}).join('');
+}
+function renderDeps() {
+  document.getElementById('depsBody').innerHTML = (REPORT.thirdPartyDeps||[]).map(function(d){
+    return '<tr><td><strong>'+d.name+'</strong></td><td>'+d.version+'</td><td style="font-size:12px">'+d.location+'</td>'+
+      '<td>'+d.size+'</td><td>'+d.usedBy+'</td><td>'+d.usage+'</td><td>'+d.assessment+'</td></tr>';}).join('');
+}
+function renderDeep() {
+  var d = REPORT.deep;
+  if (!d) return;
+  document.getElementById('deepSection').style.display = '';
+  var h = '';
+  var sections = [
+    {key:'files', title:L.deep_files||'Files Read', cls:'deep-files'},
+    {key:'threadSafety', title:L.deep_thread||'Thread Safety', cls:''},
+    {key:'memory', title:L.deep_memory||'Memory Management', cls:''},
+    {key:'errorHandling', title:L.deep_error||'Error Handling', cls:''},
+    {key:'apiConsistency', title:L.deep_api||'API Consistency', cls:''},
+    {key:'extraFindings', title:L.deep_extra||'Deep Supplementary Findings', cls:''},
+  ];
+  sections.forEach(function(sec) {
+    var items = d[sec.key];
+    if (!items || !items.length) return;
+    h += '<div class="deep-subsection">';
+    h += '<h4><span class="deep-badge">DEEP</span>' + sec.title + '</h4>';
+    h += '<ul class="' + (sec.cls||'') + '">';
+    items.forEach(function(item) { h += '<li>' + item + '</li>'; });
+    h += '</ul></div>';
+  });
+  var vr = d.verdictRevision;
+  if (vr && vr.length) {
+    h += '<div class="deep-subsection" style="border:1px solid var(--red);border-radius:8px;padding:16px;background:rgba(248,81,73,0.05)">';
+    h += '<h4 style="color:var(--red);border-bottom-color:var(--red)"><span class="deep-badge" style="border-color:var(--red);color:var(--red);background:rgba(248,81,73,0.15)">REVISED</span>'+(L.deep_revised||'Verdict Revisions')+'</h4>';
+    h += '<ul>';
+    vr.forEach(function(item) { h += '<li>' + item + '</li>'; });
+    h += '</ul></div>';
+  }
+  document.getElementById('deepBody').innerHTML = h;
+}
+function renderDualScan() {
+  var ds = REPORT.dualScan;
+  if (!ds) return;
+  document.getElementById('dualScanSection').style.display = '';
+  var h = '';
+  // 验证概况
+  if (ds.overview && ds.overview.agreeRate) {
+    h += '<div style="margin-bottom:20px;padding:12px 16px;background:rgba(63,185,80,0.08);border-radius:6px;font-size:14px">';
+    h += '<strong>'+(L.stat_agree_rate||'Agreement Rate')+'：</strong>' + ds.overview.agreeRate;
+    h += '</div>';
+  }
+  // 判决对比表
+  if (ds.comparisons && ds.comparisons.length) {
+    h += '<h4 style="margin-bottom:12px;color:var(--accent)">'+(L.sec_comp_table||'Comparison Table')+'</h4>';
+    h += '<table class="triage-table" style="margin-bottom:24px"><thead><tr>';
+    h += '<th style="width:20%">'+(L.col_module||'Module')+'</th><th style="width:20%">Agent-1</th><th style="width:20%">Agent-2</th>';
+    h += '<th style="width:20%">'+(L.col_verdict||'Final')+'</th><th style="width:20%">Agreement</th></tr></thead><tbody>';
+    ds.comparisons.forEach(function(c) {
+      var vc = verdictClass(c.final);
+      h += '<tr><td><strong>' + c.module + '</strong></td>';
+      h += '<td class="verdict verdict-' + verdictClass(c.agent1) + '">' + c.agent1 + '</td>';
+      h += '<td class="verdict verdict-' + verdictClass(c.agent2) + '">' + c.agent2 + '</td>';
+      h += '<td class="verdict verdict-' + vc + '">' + c.final + '</td>';
+      h += '<td class="' + (c.agree ? 'agree-yes' : 'agree-no') + '">' + (c.agree ? '✓ '+(L.stat_agree||'Agreed') : '✗ '+(L.stat_disagree||'Disputed')) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+  }
+  // 发现对比明细
+  if (ds.findings && Object.keys(ds.findings).length) {
+    h += '<h4 style="margin-bottom:12px;color:var(--accent)">'+(L.sec_unique_findings||'Findings')+'</h4>';
+    Object.keys(ds.findings).forEach(function(mod) {
+      h += '<div style="margin-bottom:16px"><h5 style="font-size:14px;color:var(--text);margin-bottom:8px">' + mod + '</h5><ul style="padding-left:20px">';
+      ds.findings[mod].forEach(function(f) {
+        var cls = f.tag === 'Both' ? 'tag-both' : f.tag.indexOf('Agent-1') === 0 ? 'tag-agent1' : 'tag-agent2';
+        h += '<li style="margin-bottom:4px"><span class="' + cls + '">' + f.tag + '</span> ' + f.text + '</li>';
+      });
+      h += '</ul></div>';
+    });
+  }
+  // 分歧解析
+  if (ds.disputes && ds.disputes.length) {
+    h += '<h4 style="margin-bottom:12px;color:var(--yellow)">'+(L.ai_dispute||'Dispute Resolution')+'</h4>';
+    ds.disputes.forEach(function(d) {
+      h += '<div class="dispute-box"><h5>' + d.module + (d.subtitle ? ' — ' + d.subtitle : '') + '</h5><ul style="padding-left:20px">';
+      d.lines.forEach(function(l) { h += '<li style="margin-bottom:4px">' + l + '</li>'; });
+      h += '</ul></div>';
+    });
+  }
+  document.getElementById('dualScanBody').innerHTML = h;
+}
+function renderSummary() {
+  var s = REPORT.summary;
+  if (!s) return;
+  var h = '';
+  if (s.profile) { h += '<h3>'+(L.summary_profile||'Project Profile')+'</h3><ul>'+s.profile.map(function(p){return '<li>'+p+'</li>';}).join('')+'</ul>'; }
+  if (s.risks) { h += '<h3 style="color:var(--red)">'+(L.summary_risks||'Key Risks')+'</h3><ul>'+s.risks.map(function(r){return '<li class="risk">'+r+'</li>';}).join('')+'</ul>'; }
+  if (s.actions) { h += '<h3 style="color:var(--green)">'+(L.summary_actions||'Priority Actions')+'</h3><ul>'+s.actions.map(function(a){return '<li class="action">'+a+'</li>';}).join('')+'</ul>'; }
+  document.getElementById('summaryBody').innerHTML = h;
+}
+function verdictClass(v) {
+  if (!v) return 'core';
+  v = v.toLowerCase();
+  if (v.indexOf('基石')>=0 || v.indexOf('core')>=0) return 'core';
+  if (v.indexOf('合并')>=0 || v.indexOf('merge')>=0 || v.indexOf('purif')>=0) return 'merge';
+  if (v.indexOf('重塑')>=0 || v.indexOf('reshape')>=0 || v.indexOf('rebuild')>=0) return 'rebuild';
+  if (v.indexOf('淘汰')>=0 || v.indexOf('retire')>=0 || v.indexOf('discard')>=0) return 'retire';
+  return 'core';
+}
+function toggleSection(header) { header.parentElement.classList.toggle('collapsed'); }
+function filterModules(vkey, btn) {
+  document.querySelectorAll('.filter-btn').forEach(function(b){b.classList.remove('active');});
+  btn.classList.add('active');
+  document.querySelectorAll('.module-card').forEach(function(card){
+    card.style.display = (vkey==='all'||card.dataset.vkey===vkey) ? '' : 'none';});
+}
+init();
+</script>
+</body>
+</html>

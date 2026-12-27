@@ -24,6 +24,9 @@ export const PERMISSIONS = {
   FAMILLES_CREATE: 'familles.create',
   FAMILLES_UPDATE: 'familles.update',
   FAMILLES_DELETE: 'familles.delete',
+  DISCIPLES_READ: 'disciples.read',
+  DISCIPLES_CREATE: 'disciples.create',
+  DISCIPLES_UPDATE: 'disciples.update',
   ROLES_READ: 'roles.read',
   ROLES_MANAGE: 'roles.manage',
   AUDIT_READ: 'audit.read',
@@ -79,7 +82,6 @@ export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
  */
 export const WIDE_ACCESS_PERMISSIONS: PermissionCode[] = [
   PERMISSIONS.MEMBRES_READ,
-  PERMISSIONS.FAMILLES_READ,
   PERMISSIONS.COMPTES_READ,
   PERMISSIONS.ROLES_READ,
   PERMISSIONS.ROLES_MANAGE,
