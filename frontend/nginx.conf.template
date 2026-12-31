@@ -37,6 +37,23 @@ server {
         add_header Cache-Control "no-cache";
     }
 
+    # Fichiers PWA : jamais de cache long, sinon le service worker
+    # ne se mettrait jamais a jour chez les utilisateurs.
+    location = /sw.js {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
+    location = /registerSW.js {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
+    location = /manifest.webmanifest {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
     location ~* \.(?:js|css|png|jpe?g|gif|svg|ico|woff2?)$ {
         try_files $uri =404;
         expires 1y;
