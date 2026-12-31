@@ -33,6 +33,8 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
 
 WORKDIR /var/www/html
 
+COPY . /var/www/html
+
 EXPOSE 80
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
