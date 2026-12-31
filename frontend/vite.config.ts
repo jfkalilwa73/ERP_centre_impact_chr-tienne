@@ -33,7 +33,23 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallback: '/index.html',
+        // Pas de navigateFallback : le precache ne contient pas index.html
+        // (le glob workbox ne voit pas dist/assets au moment de la generation),
+        // ce qui faisait echouer le service worker entier. nginx gere deja
+        // le fallback SPA via try_files. undefined ecrase le defaut du plugin.
+        navigateFallback: undefined,
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/.*\.(?:js|css|mjs|wasm)$/,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'erp-assets' },
+          },
+          {
+            urlPattern: /\/(?:pwa|logo|embleme|favicon|icons)[^/]*\.(?:png|svg|webmanifest)$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'erp-static', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30 } },
+          },
+        ],
       },
     }),
   ],
