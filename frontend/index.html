@@ -9,8 +9,11 @@
   </head>
   <body>
     <div id="root">
-      <main style="min-height:100vh;display:grid;place-items:center;padding:24px;background:#130025;color:#fff;font:16px system-ui,sans-serif;text-align:center">
-        Chargement de l’application… Si ce message reste affiché, vérifiez les erreurs du serveur frontend.
+      <main style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px;background:#130025;color:#fff;font-family:system-ui,sans-serif;text-align:center">
+        <img src="/logo-icc-blanc.png" alt="Impact Centre Chrétien" style="width:220px;max-width:70vw;opacity:.9" />
+        <div style="width:36px;height:36px;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:icc-spin .8s linear infinite"></div>
+        <p style="font-size:14px;color:rgba(255,255,255,.7);margin:0">Chargement de l’application…</p>
+        <style>@keyframes icc-spin{to{transform:rotate(360deg)}}</style>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>
