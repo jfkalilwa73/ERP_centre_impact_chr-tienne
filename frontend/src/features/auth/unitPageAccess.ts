@@ -16,6 +16,7 @@ export const APPLICATION_PAGES = [
   { id: 'familles', label: "Familles d’impact", path: '/familles' },
   { id: 'familles-suivi', label: 'Suivi DGE des familles', path: '/familles/suivi' },
   { id: 'familles-rapports', label: 'Rapports reçus des familles', path: '/familles/rapports' },
+  { id: 'familles-disciples', label: 'Familles des Disciples', path: '/familles-disciples' },
   { id: 'comptes', label: 'Comptes', path: '/comptes' },
   { id: 'sites', label: 'Sites', path: '/sites' },
   { id: 'roles', label: 'Rôles', path: '/roles' },
@@ -60,8 +61,11 @@ export function useUnitPageAccess(kind: UnitAccessKind, unitId?: string, personn
     canView(page: UnitDetailPageId, defaultAllowed: boolean) {
       if (!defaultAllowed) return false
       if (isPastoralRole(user)) return true
-      if (isMissingApi || !rule) return defaultAllowed
-      if (rulesQuery.isError) return false
+      if (isMissingApi) return defaultAllowed
+      // Règles en cours de lecture ou en échec : ne rien afficher pour éviter
+      // le scintillement des onglets et des erreurs 403 provisoires.
+      if (rulesQuery.isLoading || rulesQuery.isError) return false
+      if (!rule) return defaultAllowed
       return rule.pages.includes(page)
     },
   }

@@ -56,16 +56,23 @@ class FamilleDiscipleController extends Controller
         $this->familles->assertAcces($familleDiscipleId, $request->user());
 
         $recherche = $request->query('q');
+        $type = $request->query('type');
 
         return response()->json([
             'data' => $this->familles
-                ->candidats($familleDiscipleId, is_string($recherche) ? $recherche : null)
+                ->candidats(
+                    $familleDiscipleId,
+                    is_string($recherche) ? $recherche : null,
+                    in_array($type, ['membre', 'nouveau_venu'], true) ? $type : 'membre',
+                )
                 ->map(fn ($personne) => [
                     'idPersonne' => $personne->id_personne,
                     'prenom' => $personne->prenom,
                     'nom' => $personne->nom,
                     'postnom' => $personne->postnom,
                     'telephone' => null,
+                    'statut' => $personne->statut,
+                    'statutMembre' => $personne->statut_membre ?? null,
                 ])
                 ->values()
                 ->all(),
@@ -75,7 +82,7 @@ class FamilleDiscipleController extends Controller
     public function storeMembre(StoreCompositionFamilleDiscipleRequest $request, string $familleDiscipleId): JsonResponse
     {
         $this->familles->assertAcces($familleDiscipleId, $request->user());
-        $composition = $this->familles->admettre($familleDiscipleId, $request->validated());
+        $composition = $this->familles->admettre($familleDiscipleId, $request->validated(), $request->user());
 
         return response()->json(
             (new CompositionFamilleDiscipleResource($composition))->resolve(),
@@ -128,8 +135,15 @@ class FamilleDiscipleController extends Controller
     public function update(UpdateFamilleDiscipleRequest $request, string $familleDiscipleId): JsonResponse
     {
         $this->familles->assertAcces($familleDiscipleId, $request->user());
-        $famille = $this->familles->modifier($familleDiscipleId, $request->validated());
+        $famille = $this->familles->modifier($familleDiscipleId, $request->validated(), $request->user());
 
         return response()->json((new FamilleDiscipleResource($famille))->resolve());
+    }
+
+    public function destroy(Request $request, string $familleDiscipleId): Response
+    {
+        $this->familles->supprimer($familleDiscipleId, $request->user());
+
+        return response()->noContent();
     }
 }

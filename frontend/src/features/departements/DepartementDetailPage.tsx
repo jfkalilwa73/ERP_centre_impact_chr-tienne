@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { useAccessScope } from '@/features/auth/accessScope'
 import { useUnitPageAccess } from '@/features/auth/unitPageAccess'
-import { usePersonnes, usePersonnesAffectations } from '@/features/personnes/hooks'
+import { usePersonnesAffectations } from '@/features/personnes/hooks'
 import { cn } from '@/lib/cn'
 import { PERMISSIONS } from '@/lib/permissions'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
@@ -20,7 +20,7 @@ import { BudgetPanel } from './BudgetPanel'
 import { EquipePanel } from './EquipePanel'
 import { IntegrationAccueilPanel } from './IntegrationAccueilPanel'
 import { evolutionDepartement } from './evolution'
-import { useAssignPersonneDepartement, useDepartement, useDepartements, useUnassignPersonneDepartement } from './hooks'
+import { useAssignPersonneDepartement, useDepartement, useDepartements, usePersonnesDepartement, useUnassignPersonneDepartement } from './hooks'
 import { DepartementLoading } from './loading'
 import { personneName } from './personneName'
 import { getActivitesVersion, listActivites, subscribeActivites } from './activites'
@@ -65,7 +65,7 @@ export function DepartementDetailPage() {
   const canManageDepartements = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE)
 
   const departementQuery = useDepartement(departementId)
-  const personnesQuery = usePersonnes({ page: 1, limit: 100 })
+  const personnesQuery = usePersonnesDepartement(departementId, { page: 1, limit: 100 })
   const personnes = personnesQuery.data?.data ?? []
   const rapportDestinationsQuery = useDepartements(
     { page: 1, limit: 100 },
@@ -160,6 +160,18 @@ export function DepartementDetailPage() {
     void applyRole(selectedPersonneId, roleDraft)
   }
 
+  if (pageAccess.isLoading) {
+    return <DepartementLoading label="Vérification des accès du département…" />
+  }
+
+  if (pageAccess.error) {
+    return (
+      <Alert variant="error" title="Impossible de vérifier les accès du département">
+        {pageAccess.error instanceof Error ? pageAccess.error.message : 'Rechargez la page ou contactez un administrateur.'}
+      </Alert>
+    )
+  }
+
   if (!activeTab) return <ForbiddenPage />
 
   if (departementQuery.isLoading) {
@@ -176,18 +188,6 @@ export function DepartementDetailPage() {
         )}
         <DepartementLoading label="Chargement du département…" />
       </div>
-    )
-  }
-
-  if (pageAccess.isLoading) {
-    return <DepartementLoading label="Vérification des accès du département…" />
-  }
-
-  if (pageAccess.error) {
-    return (
-      <Alert variant="error" title="Impossible de vérifier les accès du département">
-        {pageAccess.error instanceof Error ? pageAccess.error.message : 'Rechargez la page ou contactez un administrateur.'}
-      </Alert>
     )
   }
 
@@ -334,8 +334,10 @@ export function DepartementDetailPage() {
       {activeTab === 'membres' && departementId && (
         <>
           <EquipePanel
+            departementId={departement.idDepartement}
             membres={membres}
             canAssign={canAssign}
+            canManage={canManageEquipe}
             isScoped={isScoped}
             busy={busy}
             unassigningId={
@@ -353,6 +355,7 @@ export function DepartementDetailPage() {
             departementId={departement.idDepartement}
             departementNom={departement.nom}
             canConfigure={canManageDepartements && !isScoped}
+            canEnregistrer={canAssign}
           />
         </>
       )}
@@ -428,6 +431,21 @@ export function DepartementDetailPage() {
                 </option>
               ))}
             </Select>
+            {personnesQuery.isLoading && (
+              <p className="text-sm text-slate-500">Chargement des personnes…</p>
+            )}
+            {personnesQuery.isError && (
+              <Alert variant="error" title="Répertoire des personnes indisponible">
+                {personnesQuery.error.message}
+              </Alert>
+            )}
+            {personnesQuery.isSuccess && candidats.length === 0 && (
+              <p className="text-sm text-slate-500">
+                {membreSearch.trim()
+                  ? 'Aucune personne ne correspond à cette recherche.'
+                  : 'Toutes les personnes sont déjà affectées à ce département.'}
+              </p>
+            )}
             <Select
               aria-label="Rôle dans le département"
               value={roleDraft}

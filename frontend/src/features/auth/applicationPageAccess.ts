@@ -22,6 +22,7 @@ export function applicationPageFromPath(pathname: string): ApplicationPageId | n
   if (path === '/departements/rapports') return 'departements-rapports'
   if (path === '/departements') return 'departements'
   if (path.startsWith('/departements/')) return null
+  if (matchesPath(path, '/familles-disciples')) return 'familles-disciples'
   if (path === '/familles/suivi') return 'familles-suivi'
   if (path === '/familles/rapports') return 'familles-rapports'
   if (path === '/familles') return 'familles'
@@ -138,7 +139,9 @@ export function useApplicationPageAccess() {
       if (page === 'accueil') return isPastoralRole(user)
       if (isPastoralRole(user)) return true
       if (isError) return false
-      if (isLoading) return roleAllows
+      // Pendant le chargement des règles, l'accès est inconnu : ne rien afficher
+      // évite le scintillement des options autorisées puis masquées.
+      if (isLoading) return false
       if (needsExplicitDepartmentListGrant && page === 'departements') {
         return activeGlobalRules.some((rule) => rule.pages.includes(page))
       }

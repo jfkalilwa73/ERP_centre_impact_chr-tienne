@@ -77,6 +77,10 @@ export const useAuthStore = create<AuthState>()(
       skipHydration: import.meta.env.MODE === 'test',
       partialize: (state) => ({
         authenticated: state.authenticated,
+        // Le profil est conservé pour éviter un écran 403 le temps que /auth/me réponde ;
+        // les permissions sont de toute façon rechargées à chaque appel.
+        user: state.user,
+        profil: state.profil,
       }),
     },
   ),

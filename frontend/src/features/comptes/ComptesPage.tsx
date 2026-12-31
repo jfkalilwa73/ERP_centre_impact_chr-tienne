@@ -16,7 +16,12 @@ import {
   useUnassignPersonneFamilleDisciple,
 } from '@/features/familles-disciples/hooks'
 import { listFamillesDiscipleResponsable, listPersonneFamillesDisciples } from '@/features/familles-disciples/api'
-import { listPersonneDepartements } from '@/features/personnes/api'
+import {
+  useAssignPersonneFamille,
+  useUnassignPersonneFamille,
+} from '@/features/familles/hooks'
+import { roleFamille } from '@/features/familles/roles'
+import { listPersonneDepartements, listPersonneFamilles } from '@/features/personnes/api'
 import { usePersonnes } from '@/features/personnes/hooks'
 import { useRoles } from '@/features/roles/hooks'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -55,6 +60,8 @@ export function ComptesPage() {
   const canDelete = useHasPermission(PERMISSIONS.COMPTES_DELETE)
   const canReadPersonnes = useHasPermission(PERMISSIONS.MEMBRES_READ)
   const canReadDisciples = useHasPermission(PERMISSIONS.DISCIPLES_READ)
+  const canReadFamilles = useHasPermission(PERMISSIONS.FAMILLES_READ)
+  const canUpdateFamilles = useHasPermission(PERMISSIONS.FAMILLES_UPDATE)
   const canManageRoles = useHasPermission(PERMISSIONS.ROLES_MANAGE)
 
   const listParams = useMemo(
@@ -78,6 +85,8 @@ export function ComptesPage() {
   const unassignDepartmentMutation = useUnassignPersonneDepartement(false)
   const assignFamilleDiscipleMutation = useAssignPersonneFamilleDisciple(false)
   const unassignFamilleDiscipleMutation = useUnassignPersonneFamilleDisciple(false)
+  const assignFamilleMutation = useAssignPersonneFamille()
+  const unassignFamilleMutation = useUnassignPersonneFamille()
 
   const comptes = comptesQuery.data?.data ?? []
   const pagination = comptesQuery.data?.pagination
@@ -179,6 +188,11 @@ export function ComptesPage() {
     const desiredFamillesDisciples = new Set(
       selectedCodes.has(ROLE_CODES.RESPONSABLE_DISCIPLES) ? values.famillesDisciples : [],
     )
+    const managesImpactScope =
+      selectedCodes.has(ROLE_CODES.CHEF_FAMILLE) || previousCodes.has(ROLE_CODES.CHEF_FAMILLE)
+    const desiredFamilleImpact = selectedCodes.has(ROLE_CODES.CHEF_FAMILLE)
+      ? values.familleImpactId
+      : ''
 
     try {
       if (managesDisciplesScope && !canReadDisciples) {
@@ -245,13 +259,57 @@ export function ComptesPage() {
           })
         }
       }
+
+      if (managesImpactScope) {
+        if (!canReadFamilles) {
+          throw new Error(
+            'La permission familles.read est requise pour gérer la famille d’impact de ce compte.',
+          )
+        }
+        const affectationsImpact = (await listPersonneFamilles(personneId, true)) ?? []
+        const activeImpact = affectationsImpact.find((affectation) => affectation.actif)
+        const estChef = activeImpact ? roleFamille(activeImpact.fonction) === 'Chef' : false
+        const exigeEcriture =
+          (desiredFamilleImpact !== '' &&
+            !(activeImpact?.idFamille === desiredFamilleImpact && estChef)) ||
+          (!desiredFamilleImpact && Boolean(activeImpact && estChef))
+
+        if (exigeEcriture) {
+          if (!canUpdateFamilles) {
+            throw new Error(
+              'La permission familles.update est requise pour affecter une famille d’impact.',
+            )
+          }
+          if (desiredFamilleImpact) {
+            if (activeImpact) {
+              await unassignFamilleMutation.mutateAsync({
+                personneId,
+                familleId: activeImpact.idFamille,
+              })
+            }
+            await assignFamilleMutation.mutateAsync({
+              personneId,
+              payload: { idFamille: desiredFamilleImpact, fonction: 'Chef' },
+            })
+          } else if (activeImpact) {
+            await unassignFamilleMutation.mutateAsync({
+              personneId,
+              familleId: activeImpact.idFamille,
+            })
+            await assignFamilleMutation.mutateAsync({
+              personneId,
+              payload: { idFamille: activeImpact.idFamille, fonction: 'Membre' },
+            })
+          }
+        }
+      }
     } catch (error) {
       if (!editingCompte) {
         setEditingCompte(savedCompte)
         createMutation.reset()
       }
       setScopeSaveError(
-        `Le compte est enregistré, mais l’affectation des périmètres (départements, familles des disciples) a échoué : ${error instanceof Error ? error.message : 'erreur inconnue'}. Vérifiez les affectations de la personne avant de réessayer.`,
+        `Le compte est enregistré, mais l’affectation des périmètres (départements, familles des disciples, famille d’impact) a échoué : ${error instanceof Error ? error.message : 'erreur inconnue'}. Vérifiez les affectations de la personne avant de réessayer.`,
       )
       setSavingScopes(false)
       return

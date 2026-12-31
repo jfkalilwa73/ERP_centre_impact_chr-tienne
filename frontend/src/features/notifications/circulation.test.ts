@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   canReplyCirculation,
   createCirculation,
+  deleteCirculation,
+  markCirculationsLues,
   repondreCirculation,
   resetCirculations,
   unreadCirculationsCount,
+  upsertCirculation,
   visibleCirculations,
 } from './circulation'
 
@@ -107,5 +110,22 @@ describe('circulation des messages de département', () => {
     expect(visibleMembre.map((item) => item.id)).toContain(rappel.id)
     expect(invisibleAutre.map((item) => item.id)).not.toContain(rappel.id)
     expect(canReplyCirculation(rappel, ['louange'])).toBe(false)
+  })
+
+  it('conserve les lectures et les suppressions lors d’une re-synchronisation', () => {
+    resetCirculations()
+    const input = { ...payload, kind: 'rappel' as const, sourceKey: 'rappel:louange:act-1' }
+    const created = upsertCirculation(input)
+    if (!created) throw new Error('circulation attendue')
+
+    markCirculationsLues('membre-1', [created])
+    deleteCirculation(created.id, 'membre-2')
+
+    const updated = upsertCirculation({ ...input, titre: 'Répétition déplacée' })
+
+    expect(updated?.id).toBe(created.id)
+    expect(updated?.titre).toBe('Répétition déplacée')
+    expect(updated?.luPar).toEqual(expect.arrayContaining(['chef-louange', 'membre-1']))
+    expect(updated?.masquePar).toEqual(expect.arrayContaining(['membre-2']))
   })
 })

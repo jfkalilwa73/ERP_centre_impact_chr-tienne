@@ -155,6 +155,162 @@ class PilotageTest extends TestCase
         $this->assertSame('Projet B', $titres['pB']);
     }
 
+    public function test_integration_est_scopee_par_departement_sauf_configuration(): void
+    {
+        $site = Site::query()->create([
+            'id_site' => (string) Str::uuid(),
+            'code' => 'SITE-TEST',
+            'nom' => 'Site test',
+            'telephone' => '000',
+            'actif' => true,
+        ]);
+        $deptA = Departement::query()->create([
+            'id_departement' => (string) Str::uuid(),
+            'code' => 'DEP-A',
+            'nom' => 'Accueil',
+            'id_site' => $site->id_site,
+            'actif' => true,
+        ]);
+        $deptB = Departement::query()->create([
+            'id_departement' => (string) Str::uuid(),
+            'code' => 'DEP-B',
+            'nom' => 'Louange',
+            'id_site' => $site->id_site,
+            'actif' => true,
+        ]);
+
+        $large = $this->compte(['roles.manage']);
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $large->email,
+            'password' => 'password',
+        ])->assertOk();
+
+        $this->putJson('/api/v1/pilotage', [
+            'integration' => [
+                'configuration' => [
+                    'idDepartementIntegration' => $deptA->id_departement,
+                    'idDepartementGestionPersonnes' => $deptB->id_departement,
+                ],
+                'accueils' => [
+                    ['id' => 'n1', 'prenom' => 'Awa', 'idDepartementIntegration' => $deptA->id_departement],
+                    ['id' => 'n2', 'prenom' => 'Bo', 'idDepartementIntegration' => $deptB->id_departement],
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.integration.configuration.idDepartementIntegration', $deptA->id_departement)
+            ->assertJsonCount(2, 'data.integration.accueils');
+
+        $this->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->app['auth']->forgetGuards();
+
+        $limite = $this->compte(['equipes.read', 'equipes.manage']);
+        $personne = Personne::query()->create([
+            'id_personne' => (string) Str::uuid(),
+            'user_id' => $limite->id,
+            'nom' => 'Mwamba',
+            'prenom' => 'Pierre',
+            'statut' => 'actif',
+        ]);
+        AffecterDepartement::query()->create([
+            'id_personne' => $personne->id_personne,
+            'id_departement' => $deptA->id_departement,
+            'fonction' => 'Responsable',
+            'actif' => true,
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $limite->email,
+            'password' => 'password',
+        ])->assertOk();
+
+        $lecture = $this->getJson('/api/v1/pilotage')->assertOk();
+        $this->assertSame($deptA->id_departement, $lecture->json('data.integration.configuration.idDepartementIntegration'));
+        $this->assertSame(['n1'], collect($lecture->json('data.integration.accueils'))->pluck('id')->all());
+
+        $this->putJson('/api/v1/pilotage', [
+            'integration' => [
+                'configuration' => [
+                    'idDepartementIntegration' => $deptB->id_departement,
+                    'idDepartementGestionPersonnes' => null,
+                ],
+                'accueils' => [
+                    ['id' => 'n1', 'prenom' => 'Awa', 'idDepartementIntegration' => $deptA->id_departement],
+                    ['id' => 'n3', 'prenom' => 'Chloe', 'idDepartementIntegration' => $deptA->id_departement],
+                    ['id' => 'n4', 'prenom' => 'Pirate', 'idDepartementIntegration' => $deptB->id_departement],
+                ],
+            ],
+        ])->assertOk();
+
+        $this->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->app['auth']->forgetGuards();
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $large->email,
+            'password' => 'password',
+        ])->assertOk();
+
+        $final = $this->getJson('/api/v1/pilotage')->assertOk();
+        $this->assertSame($deptA->id_departement, $final->json('data.integration.configuration.idDepartementIntegration'));
+        $this->assertSame($deptB->id_departement, $final->json('data.integration.configuration.idDepartementGestionPersonnes'));
+        $accueils = collect($final->json('data.integration.accueils'))->keyBy('id');
+        $this->assertEqualsCanonicalizing(['n1', 'n2', 'n3'], $accueils->keys()->all());
+    }
+
+    public function test_les_gestionnaires_de_disciples_voient_tout_le_registre_des_accueillis(): void
+    {
+        $site = Site::query()->create([
+            'id_site' => (string) Str::uuid(),
+            'code' => 'SITE-TEST',
+            'nom' => 'Site test',
+            'telephone' => '000',
+            'actif' => true,
+        ]);
+        $deptA = Departement::query()->create([
+            'id_departement' => (string) Str::uuid(),
+            'code' => 'DEP-A',
+            'nom' => 'Accueil',
+            'id_site' => $site->id_site,
+            'actif' => true,
+        ]);
+        $deptB = Departement::query()->create([
+            'id_departement' => (string) Str::uuid(),
+            'code' => 'DEP-B',
+            'nom' => 'Louange',
+            'id_site' => $site->id_site,
+            'actif' => true,
+        ]);
+
+        $large = $this->compte(['roles.manage']);
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $large->email,
+            'password' => 'password',
+        ])->assertOk();
+
+        $this->putJson('/api/v1/pilotage', [
+            'integration' => [
+                'accueils' => [
+                    ['id' => 'n1', 'prenom' => 'Awa', 'idDepartementIntegration' => $deptA->id_departement],
+                    ['id' => 'n2', 'prenom' => 'Bo', 'idDepartementIntegration' => $deptB->id_departement],
+                ],
+            ],
+        ])->assertOk();
+
+        $this->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->app['auth']->forgetGuards();
+
+        $disciple = $this->compte(['disciples.read', 'disciples.update']);
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $disciple->email,
+            'password' => 'password',
+        ])->assertOk();
+
+        $lecture = $this->getJson('/api/v1/pilotage')->assertOk();
+        $this->assertEqualsCanonicalizing(
+            ['n1', 'n2'],
+            collect($lecture->json('data.integration.accueils'))->pluck('id')->all()
+        );
+    }
+
     private function compte(array $codes): User
     {
         $user = User::factory()->create();
@@ -167,14 +323,16 @@ class PilotageTest extends TestCase
 
         foreach ($codes as $code) {
             [$module, $action] = explode('.', $code, 2);
-            $permission = PermissionMetier::query()->create([
-                'id_permission' => (string) Str::uuid(),
-                'code' => $code,
-                'module' => $module,
-                'action' => $action,
-                'description' => $code,
-                'actif' => true,
-            ]);
+            $permission = PermissionMetier::query()->firstOrCreate(
+                ['code' => $code],
+                [
+                    'id_permission' => (string) Str::uuid(),
+                    'module' => $module,
+                    'action' => $action,
+                    'description' => $code,
+                    'actif' => true,
+                ]
+            );
             $role->permissions()->attach($permission->id_permission);
         }
 

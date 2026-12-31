@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Alert } from '@/components/ui/Alert'
@@ -9,12 +9,18 @@ import { Input } from '@/components/ui/Input'
 import { errorId } from '@/lib/form'
 import type { Departement } from '@/types'
 import { emptyDepartementForm, departementSchema, type DepartementFormValues } from './schema'
+import {
+  getConfigurationIntegration,
+  getIntegrationVersion,
+  subscribeIntegration,
+} from './integration'
 
 type DepartementFormDialogProps = {
   open: boolean
   departement?: Departement | null
   errorMessage?: string
   isSubmitting: boolean
+  canConfigurerIntegration?: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (values: DepartementFormValues) => void
 }
@@ -24,10 +30,13 @@ export function DepartementFormDialog({
   departement,
   errorMessage,
   isSubmitting,
+  canConfigurerIntegration = false,
   onOpenChange,
   onSubmit,
 }: DepartementFormDialogProps) {
   const isEditing = Boolean(departement)
+  const integrationVersion = useSyncExternalStore(subscribeIntegration, getIntegrationVersion, getIntegrationVersion)
+  void integrationVersion
   const {
     register,
     handleSubmit,
@@ -40,6 +49,8 @@ export function DepartementFormDialog({
 
   useEffect(() => {
     if (!open) return
+    const configuration = getConfigurationIntegration()
+    const idDepartement = departement?.idDepartement ?? ''
     reset(
       departement
         ? {
@@ -47,8 +58,10 @@ export function DepartementFormDialog({
             nom: departement.nom,
             mission: departement.mission ?? '',
             actif: departement.actif,
+            roleIntegration: configuration.idDepartementIntegration === idDepartement,
+            roleGestionPersonnes: configuration.idDepartementGestionPersonnes === idDepartement,
           }
-        : emptyDepartementForm,
+        : { ...emptyDepartementForm },
     )
   }, [open, departement, reset])
 
@@ -108,6 +121,30 @@ export function DepartementFormDialog({
             />
             Département actif
           </label>
+
+          {canConfigurerIntegration && (
+            <fieldset className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Rôle dans le parcours des nouveaux
+              </legend>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border-slate-300 text-brand-600"
+                  {...register('roleIntegration')}
+                />
+                Chargé de l’accueil et de l’Intégration
+              </label>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border-slate-300 text-brand-600"
+                  {...register('roleGestionPersonnes')}
+                />
+                Chargé de créer les fiches Personnes
+              </label>
+            </fieldset>
+          )}
 
           <div className="mt-2 flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>

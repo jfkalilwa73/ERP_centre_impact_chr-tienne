@@ -23,6 +23,7 @@ class PilotageService
         'risques',
         'decisions',
         'equipe',
+        'integration',
         'circulations',
         'demandes',
     ];
@@ -50,6 +51,10 @@ class PilotageService
         'equipes.read',
         'performances.read',
         'finance.read',
+        'disciples.read',
+        'disciples.create',
+        'disciples.update',
+        'disciples.accueillir',
         'roles.manage',
         'systeme.manage',
     ];
@@ -87,11 +92,21 @@ class PilotageService
             $docs[$cle] = $docs[$cle] ?? $this->vide($cle);
         }
 
+        $accueilsVisibles = $this->voitRegistreAccueillis($user)
+            ? $this->liste($docs['integration']['accueils'] ?? [])
+            : null;
+
         if (! $this->estLarge($this->codes($user))) {
             $docs = $this->filtrer($docs, $this->unites($user));
         }
 
         $docs = $this->filtrerPagesUnite($docs, $user);
+
+        if ($accueilsVisibles !== null) {
+            $integration = is_array($docs['integration'] ?? null) ? $docs['integration'] : [];
+            $integration['accueils'] = $accueilsVisibles;
+            $docs['integration'] = $integration;
+        }
 
         $meta = PilotageDocument::query()->find('meta');
         $docs['meta'] = is_array($meta?->contenu) ? $meta->contenu : ['seeded' => false];
@@ -129,6 +144,19 @@ class PilotageService
         }
 
         return $this->tout($user);
+    }
+
+    private function voitRegistreAccueillis(User $user): bool
+    {
+        if ($this->aUnDroit($user, ['disciples.read', 'disciples.create', 'disciples.update', 'disciples.accueillir', 'departements.update'])) {
+            return true;
+        }
+
+        $roleCodes = $user->rolesMetier()
+            ->where('role_metier.actif', true)
+            ->pluck('role_metier.code');
+
+        return $roleCodes->intersect(['PASTEUR', 'CONSEIL_PASTORAL', 'ADMIN_FONCTIONNEL', 'MEMBRE_DGE'])->isNotEmpty();
     }
 
     private function aUnDroit(User $user, array $attendus): bool
@@ -236,6 +264,21 @@ class PilotageService
             ];
         }
 
+        if (isset($incoming['integration']) && is_array($incoming['integration'])) {
+            $integration = is_array($current['integration'] ?? null) ? $current['integration'] : [];
+            $current['integration'] = [
+                'configuration' => $integration['configuration'] ?? null,
+                'accueils' => $this->fusionnerListe(
+                    $this->liste($integration['accueils'] ?? []),
+                    $this->liste($incoming['integration']['accueils'] ?? []),
+                    $ids,
+                    fn (array $item) => $item['idDepartementIntegration'] ?? null,
+                    false,
+                    array_key_exists('accueils', $incoming['integration']),
+                ),
+            ];
+        }
+
         $current['rapports'] = $this->fusionnerListe(
             $this->liste($current['rapports'] ?? []),
             $this->liste($incoming['rapports'] ?? []),
@@ -321,6 +364,17 @@ class PilotageService
             'creneaux' => $this->filtrerCartePages($this->carte($equipe['creneaux'] ?? []), $user, ['membres']),
         ];
 
+        $integration = is_array($docs['integration'] ?? null) ? $docs['integration'] : [];
+        $docs['integration'] = [
+            'configuration' => $integration['configuration'] ?? null,
+            'accueils' => $this->filtrerListePages(
+                $this->liste($integration['accueils'] ?? []),
+                $user,
+                fn (array $item) => $item['idDepartementIntegration'] ?? null,
+                ['membres'],
+            ),
+        ];
+
         $docs['rapports'] = $this->filtrerListePages(
             $this->liste($docs['rapports'] ?? []),
             $user,
@@ -391,6 +445,21 @@ class PilotageService
             ),
         ];
 
+        $integrationCourante = is_array($current['integration'] ?? null) ? $current['integration'] : [];
+        $integrationFusion = is_array($merged['integration'] ?? null) ? $merged['integration'] : [];
+        if ($integrationCourante !== [] || $integrationFusion !== []) {
+            $merged['integration'] = [
+                'configuration' => $integrationFusion['configuration'] ?? $integrationCourante['configuration'] ?? null,
+                'accueils' => $this->restaurerListeFermee(
+                    $this->liste($integrationCourante['accueils'] ?? []),
+                    $this->liste($integrationFusion['accueils'] ?? []),
+                    $user,
+                    fn (array $item) => $item['idDepartementIntegration'] ?? null,
+                    ['membres'],
+                ),
+            ];
+        }
+
         $merged['rapports'] = $this->restaurerListeFermee(
             $this->liste($current['rapports'] ?? []),
             $this->liste($merged['rapports'] ?? []),
@@ -438,6 +507,7 @@ class PilotageService
                 if (array_key_exists($id, $courante)) {
                     $resultat[$id] = $courante[$id];
                 }
+
                 continue;
             }
             if (array_key_exists($id, $fusion)) {
@@ -491,6 +561,12 @@ class PilotageService
         $docs['equipe'] = [
             'fiches' => $this->filtrerCarte($this->carte($equipe['fiches'] ?? []), $ids),
             'creneaux' => $this->filtrerCarte($this->carte($equipe['creneaux'] ?? []), $ids),
+        ];
+
+        $integration = is_array($docs['integration'] ?? null) ? $docs['integration'] : [];
+        $docs['integration'] = [
+            'configuration' => $integration['configuration'] ?? null,
+            'accueils' => $this->filtrerListe($this->liste($integration['accueils'] ?? []), $ids, fn (array $item) => $item['idDepartementIntegration'] ?? null, false),
         ];
 
         $docs['rapports'] = $this->filtrerListe($this->liste($docs['rapports'] ?? []), $ids, fn (array $item) => $item['idDepartementSource'] ?? null, false);
@@ -630,6 +706,7 @@ class PilotageService
         return match ($cle) {
             'budget' => ['enveloppes' => [], 'depenses' => [], 'rentrees' => []],
             'equipe' => ['fiches' => [], 'creneaux' => []],
+            'integration' => ['configuration' => null, 'accueils' => []],
             default => [],
         };
     }

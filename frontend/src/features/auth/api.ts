@@ -6,7 +6,7 @@ import { currentUserFromSession, type SessionPayload } from './sessionUser'
 import type { LoginCredentials, LoginResult } from './types'
 
 function csrfCookieUrl(): string {
-  const base = import.meta.env.VITE_API_URL
+  const base = import.meta.env.VITE_API_URL ?? ''
   if (base.startsWith('http')) {
     return `${new URL(base).origin}/sanctum/csrf-cookie`
   }

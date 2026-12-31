@@ -1,6 +1,7 @@
 import { api } from '@/lib/apiClient'
 import { createSite, listSites } from '@/features/sites/api'
-import type { Departement, DepartementCreate, DepartementPage, DepartementUpdate } from '@/types'
+import type { Departement, DepartementCreate, DepartementPage, DepartementUpdate, PersonnePage } from '@/types'
+import type { ListPersonnesParams } from '@/features/personnes/api'
 
 /** Le contrat exige un site, mais le formulaire de département n'en demande plus. */
 export async function defaultSiteId() {
@@ -53,4 +54,30 @@ export async function updateDepartement(
 
 export async function deleteDepartement(departementId: string): Promise<void> {
   await api.delete(`/departements/${departementId}`)
+}
+
+export async function listPersonnesDepartement(
+  departementId: string,
+  params: ListPersonnesParams = {},
+): Promise<PersonnePage> {
+  const { data } = await api.get<PersonnePage>(`/departements/${departementId}/personnes`, { params })
+  return data
+}
+
+export type FichePersonneACompleter = {
+  idPersonne: string
+  prenom?: string | null
+  nom?: string | null
+  telephone?: string | null
+  numeroMembre?: string | null
+  dateIntegration?: string | null
+}
+
+export async function listPersonnesACompleter(
+  departementId: string,
+): Promise<FichePersonneACompleter[]> {
+  const { data } = await api.get<{ data: FichePersonneACompleter[] }>(
+    `/departements/${departementId}/personnes-a-completer`,
+  )
+  return data.data
 }

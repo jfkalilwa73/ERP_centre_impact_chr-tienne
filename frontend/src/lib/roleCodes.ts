@@ -53,5 +53,13 @@ export function canonicalRoleCode(role: { code: string; nom: string }) {
   ) {
     return ROLE_CODES.SUPERVISEUR
   }
+  const code = role.code.toUpperCase()
+  if (
+    code === ROLE_CODES.CHEF_FAMILLE ||
+    (code.startsWith('CHEF_FAMILLE') && !code.includes('DISCIPLE')) ||
+    (normalizedName.includes('chef de famille') && !normalizedName.includes('disciple'))
+  ) {
+    return ROLE_CODES.CHEF_FAMILLE
+  }
   return role.code
 }

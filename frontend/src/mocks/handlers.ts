@@ -22,6 +22,7 @@ import { roleHandlers } from './roleHandlers'
 import { permissionHandlers } from './permissionHandlers'
 import { auditHandlers } from './auditHandlers'
 import { sprint1Handlers } from './sprint1Handlers'
+import { familleDiscipleHandlers } from './familleDiscipleHandlers'
 
 const authHandlers = [
   http.post(apiUrl('auth/login'), async ({ request }) => {
@@ -123,4 +124,5 @@ export const handlers = [
   ...permissionHandlers,
   ...auditHandlers,
   ...sprint1Handlers,
+  ...familleDiscipleHandlers,
 ]

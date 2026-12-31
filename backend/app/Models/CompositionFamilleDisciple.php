@@ -19,9 +19,9 @@ class CompositionFamilleDisciple extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'id_composition', 'id_famille_disciple', 'id_membre',
+        'id_composition', 'id_famille_disciple', 'id_membre', 'id_personne',
         'departement_origine_id', 'date_debut', 'date_fin', 'actif',
-        'nouveau_venu', 'commentaire_integration',
+        'nouveau_venu', 'commentaire_integration', 'suivi_familial_termini',
     ];
 
     protected $casts = [
@@ -29,6 +29,7 @@ class CompositionFamilleDisciple extends Model
         'date_fin' => 'datetime',
         'actif' => 'boolean',
         'nouveau_venu' => 'boolean',
+        'suivi_familial_termini' => 'boolean',
     ];
 
     public function familleDisciple(): BelongsTo
@@ -39,6 +40,11 @@ class CompositionFamilleDisciple extends Model
     public function membre(): BelongsTo
     {
         return $this->belongsTo(Membre::class, 'id_membre');
+    }
+
+    public function personne(): BelongsTo
+    {
+        return $this->belongsTo(Personne::class, 'id_personne');
     }
 
     public function departementOrigine(): BelongsTo

@@ -146,8 +146,7 @@ export function upsertCirculation(input: CirculationInput) {
         ? [...input.idPersonnesNotifiees]
         : undefined
       found.dateCreation = new Date().toISOString()
-      found.luPar = [input.idAuteur]
-      found.masquePar = []
+      found.luPar = [...new Set([...found.luPar, input.idAuteur])]
       emit()
       return found
     }

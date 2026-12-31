@@ -154,7 +154,7 @@ class IsolerDepartementsTest extends TestCase
         ])->assertOk();
     }
 
-    public function test_superviseur_liste_mais_pas_la_fiche_individuelle(): void
+    public function test_superviseur_liste_et_ouvre_la_fiche_de_son_departement(): void
     {
         [$deptA, $deptB] = $this->deuxDepartements();
         $user = $this->compteSansAccesLarge();
@@ -179,7 +179,7 @@ class IsolerDepartementsTest extends TestCase
             $ids,
         );
 
-        $this->getJson("/api/v1/departements/{$deptA->id_departement}")->assertForbidden();
-        $this->getJson("/api/v1/departements/{$deptB->id_departement}")->assertForbidden();
+        $this->getJson("/api/v1/departements/{$deptA->id_departement}")->assertOk();
+        $this->getJson("/api/v1/departements/{$deptB->id_departement}")->assertOk();
     }
 }

@@ -2,12 +2,12 @@
 
 namespace App\Services\Identite;
 
+use App\Models\AffecterFamilleImpact;
+use App\Models\CompositionFamilleDisciple;
+use App\Models\HistoriqueStatutMembre;
 use App\Models\Membre;
 use App\Models\Personne;
 use Illuminate\Database\QueryException;
-use App\Models\HistoriqueStatutMembre;
-use App\Models\AffecterFamilleImpact;
-use App\Models\CompositionFamilleDisciple;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -104,7 +104,6 @@ class MembreService
             ->get();
     }
 
-
     public function modifier(Membre $membre, array $donnees): Membre
     {
         $membre->date_integration = $donnees['date_integration'];
@@ -139,7 +138,6 @@ class MembreService
             throw $e;
         }
     }
-
 
     public function fusionner(Membre $cible, string $sourceId): Membre
     {
@@ -178,13 +176,14 @@ class MembreService
                 ->update(['id_membre' => $cible->id_membre]);
 
             $compositions = CompositionFamilleDisciple::query()
-                ->where('id_membre', $source->id_membre)
+                ->where('id_personne', $source->id_personne)
+                ->orWhere('id_membre', $source->id_membre)
                 ->get();
 
             foreach ($compositions as $composition) {
                 $deja = CompositionFamilleDisciple::query()
                     ->where('id_famille_disciple', $composition->id_famille_disciple)
-                    ->where('id_membre', $cible->id_membre)
+                    ->where('id_personne', $cible->id_personne)
                     ->exists();
 
                 if ($deja) {
@@ -194,6 +193,7 @@ class MembreService
                     $composition->delete();
                 } else {
                     $composition->id_membre = $cible->id_membre;
+                    $composition->id_personne = $cible->id_personne;
                     $composition->save();
                 }
             }

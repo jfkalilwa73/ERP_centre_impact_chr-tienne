@@ -43,7 +43,7 @@ class ProgrammationFamilleDiscipleController extends Controller
 
     public function update(Request $request, string $semaineDebut): JsonResponse
     {
-        $this->exigerAcces($request, 'disciples.update');
+        $this->exigerAcces($request, 'disciples.update', true);
         try {
             $date = CarbonImmutable::createFromFormat('!Y-m-d', $semaineDebut);
         } catch (\Throwable) {
@@ -87,7 +87,7 @@ class ProgrammationFamilleDiscipleController extends Controller
         ]]);
     }
 
-    private function exigerAcces(Request $request, string $permission): void
+    private function exigerAcces(Request $request, string $permission, bool $gestionGlobaleRequise = false): void
     {
         $user = $request->user();
         $aPermission = $user->rolesMetier()
@@ -103,7 +103,7 @@ class ProgrammationFamilleDiscipleController extends Controller
                 ->where('actif', true))
             ->exists();
 
-        if (! $aPermission || ! $gestionGlobale) {
+        if (! $aPermission || ($gestionGlobaleRequise && ! $gestionGlobale)) {
             abort(403, 'Vous ne pouvez pas consulter ou modifier cette programmation.');
         }
     }

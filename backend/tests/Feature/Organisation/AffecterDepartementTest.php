@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Organisation;
 
+use App\Models\AffecterDepartement;
+use App\Models\Personne;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -83,6 +85,44 @@ class AffecterDepartementTest extends TestCase
         $this->postJson("/api/v1/personnes/{$idPersonne}/departements", [
             'id_departement' => $idDepartement,
         ])->assertStatus(409);
+    }
+
+    public function test_les_candidats_sont_listes_sans_droit_membres_read(): void
+    {
+        $this->seConnecter();
+        $candidat = $this->creerPersonne();
+        $idDepartement = $this->creerDepartement();
+
+        $this->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->app['auth']->forgetGuards();
+
+        $gestionnaire = User::factory()->create();
+        $this->accorderDroits($gestionnaire, 'departements.read', 'equipes.manage');
+        Personne::query()->create([
+            'id_personne' => (string) Str::uuid(),
+            'user_id' => $gestionnaire->id,
+            'nom' => 'Mwamba',
+            'prenom' => 'Pierre',
+            'statut' => 'actif',
+        ]);
+        AffecterDepartement::query()->create([
+            'id_personne' => Personne::query()->where('user_id', $gestionnaire->id)->value('id_personne'),
+            'id_departement' => $idDepartement,
+            'fonction' => 'Chef',
+            'actif' => true,
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $gestionnaire->email,
+            'password' => 'password',
+        ])->assertOk();
+
+        $this->getJson('/api/v1/personnes')->assertForbidden();
+
+        $this->getJson("/api/v1/departements/{$idDepartement}/personnes")
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonFragment(['idPersonne' => $candidat]);
     }
 
     private function seConnecter(): User

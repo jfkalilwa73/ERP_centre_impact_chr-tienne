@@ -52,6 +52,21 @@ class ProgrammationFamilleDiscipleTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_un_utilisateur_en_lecture_peut_lire_mais_pas_modifier_la_programmation(): void
+    {
+        $user = User::factory()->create();
+        $this->accorderDroits($user, 'disciples.read');
+        $this->actingAs($user);
+        $lundi = CarbonImmutable::today()->next(CarbonImmutable::MONDAY)->toDateString();
+
+        $this->getJson('/api/v1/familles-disciples/programmations?dateDebut='.$lundi.'&dateFin='.$lundi)
+            ->assertOk()
+            ->assertJsonPath('data', []);
+
+        $this->putJson("/api/v1/familles-disciples/programmations/{$lundi}", ['familleId' => null])
+            ->assertForbidden();
+    }
+
     public function test_un_role_non_pastoral_ne_peut_pas_modifier_sans_permission(): void
     {
         $user = User::factory()->create();

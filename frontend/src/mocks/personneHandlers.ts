@@ -13,6 +13,7 @@ import { PERMISSIONS } from '@/lib/permissions'
 import { canAccessDepartementUnit } from '@/features/departements/roles'
 import { isLeadershipRole as isFamilleLeadership } from '@/features/familles/roles'
 import { canReadPersonnes } from './access'
+import type { UnitPageAccessRule } from '@/features/permissions/unitAccessApi'
 import { mockAccounts, type MockAccount } from './fixtures'
 import { mockDb } from './db'
 import {
@@ -501,6 +502,73 @@ export const personneHandlers = [
     if (index === -1) return errorResponse(404, 'NOT_FOUND', 'Note introuvable.')
 
     notes.splice(index, 1)
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.get(apiUrl('personnes/:personneId/acces-pages'), async ({ params, request }) => {
+    await delay(100)
+
+    const result = authenticate(request.headers.get('Authorization'))
+    if (!result.authenticated) return unauthenticated('GET /personnes/:id/acces-pages', result.reason)
+
+    return HttpResponse.json({
+      data: mockDb.accesPages.filter((rule) => rule.idPersonne === params.personneId),
+    })
+  }),
+
+  http.put(apiUrl('personnes/:personneId/acces-pages/:typeUnite/:uniteId'), async ({ params, request }) => {
+    await delay(150)
+
+    const result = authenticate(request.headers.get('Authorization'))
+    if (!result.authenticated) return unauthenticated('PUT /personnes/:id/acces-pages', result.reason)
+    if (!requirePermission(result.account, PERMISSIONS.ROLES_MANAGE)) return forbidden()
+
+    const payload = (await request.json()) as {
+      pages?: UnitPageAccessRule['pages']
+      pagesApplicationConfigurees?: boolean
+    }
+    const idPersonne = String(params.personneId)
+    const typeUnite = params.typeUnite as UnitPageAccessRule['typeUnite']
+    const idUnite = String(params.uniteId)
+    let rule = mockDb.accesPages.find(
+      (candidate) =>
+        candidate.idPersonne === idPersonne &&
+        candidate.typeUnite === typeUnite &&
+        candidate.idUnite === idUnite,
+    )
+    if (!rule) {
+      rule = {
+        idRegle: crypto.randomUUID(),
+        typeUnite,
+        idUnite,
+        idPersonne,
+        pages: [],
+        pagesApplicationConfigurees: false,
+      }
+      mockDb.accesPages.push(rule)
+    }
+    rule.pages = payload.pages ?? []
+    rule.pagesApplicationConfigurees = Boolean(payload.pagesApplicationConfigurees)
+
+    return HttpResponse.json(rule, { status: 200 })
+  }),
+
+  http.delete(apiUrl('personnes/:personneId/acces-pages/:typeUnite/:uniteId'), async ({ params, request }) => {
+    await delay(150)
+
+    const result = authenticate(request.headers.get('Authorization'))
+    if (!result.authenticated) return unauthenticated('DELETE /personnes/:id/acces-pages', result.reason)
+    if (!requirePermission(result.account, PERMISSIONS.ROLES_MANAGE)) return forbidden()
+
+    const index = mockDb.accesPages.findIndex(
+      (rule) =>
+        rule.idPersonne === params.personneId &&
+        rule.typeUnite === params.typeUnite &&
+        rule.idUnite === params.uniteId,
+    )
+    if (index === -1) return errorResponse(404, 'NOT_FOUND', 'Règle introuvable.')
+    mockDb.accesPages.splice(index, 1)
+
     return new HttpResponse(null, { status: 204 })
   }),
 ]

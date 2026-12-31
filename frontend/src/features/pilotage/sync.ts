@@ -27,6 +27,14 @@ import {
   subscribeEquipe,
 } from '@/features/departements/equipe'
 import {
+  getIntegrationVersion,
+  replaceIntegration,
+  resetIntegration,
+  snapshotIntegration,
+  subscribeIntegration,
+  type EtatIntegration,
+} from '@/features/departements/integration'
+import {
   getProjetsVersion,
   replaceProjets,
   snapshotProjets,
@@ -81,6 +89,7 @@ export type PilotageSnapshot = {
   risques?: Risque[]
   decisions?: Decision[]
   equipe?: { fiches?: Record<string, FicheEquipe[]>; creneaux?: Record<string, CreneauBenevole[]> }
+  integration?: EtatIntegration
   circulations?: Circulation[]
   demandes?: DemandeSuperviseur[]
   meta?: { seeded?: boolean }
@@ -153,6 +162,7 @@ function revision() {
     getProjetsVersion(),
     getDecisionsVersion(),
     getEquipeVersion(),
+    getIntegrationVersion(),
     getCirculationsVersion(),
     getDemandesVersion(),
   ].join(':')
@@ -210,6 +220,7 @@ function viderPilotageLocal() {
     replaceProjets({ projets: [], risques: [] })
     replaceDecisions([])
     replaceEquipe({ fiches: {}, creneaux: {} })
+    resetIntegration()
     replaceCirculations([])
     replaceDemandes([])
     appliedRevision = revision()
@@ -232,6 +243,7 @@ export function dumpPilotage(): PilotageSnapshot {
     risques: projets.risques,
     decisions: snapshotDecisions(),
     equipe: snapshotEquipe(),
+    integration: snapshotIntegration(),
     circulations: snapshotCirculations(),
     demandes: snapshotDemandes(),
   }
@@ -267,6 +279,9 @@ function applyPilotage(remote: PilotageSnapshot) {
       creneaux: asRecord(remote.equipe.creneaux),
     })
   }
+  if ('integration' in remote && remote.integration && typeof remote.integration === 'object') {
+    replaceIntegration(remote.integration)
+  }
   if (Array.isArray(remote.circulations)) replaceCirculations(remote.circulations)
   if (Array.isArray(remote.demandes)) replaceDemandes(remote.demandes)
 }
@@ -294,7 +309,13 @@ export function enregistrerPilotageMaintenant(): Promise<boolean> {
   if (import.meta.env.MODE === 'test') return Promise.resolve(true)
   if (!shouldSyncPilotage() || !activeId || !canWrite) return Promise.resolve(false)
   if (timer) clearTimeout(timer)
-  return flush(activeId)
+  const id = activeId
+  if (applyingRemote) {
+    return new Promise<boolean>((resolve) => {
+      setTimeout(() => resolve(flush(id)), 100)
+    })
+  }
+  return flush(id)
 }
 
 export function startPilotageSync(userId: string) {
@@ -328,6 +349,7 @@ export function startPilotageSync(userId: string) {
     subscribeProjets(schedule),
     subscribeDecisions(schedule),
     subscribeEquipe(schedule),
+    subscribeIntegration(schedule),
     subscribeCirculations(schedule),
     subscribeDemandes(schedule),
   ]

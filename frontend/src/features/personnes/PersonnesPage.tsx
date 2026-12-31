@@ -158,7 +158,7 @@ export function PersonnesPage() {
   const famillesImpact = famillesQuery.data?.data ?? []
   const personneIds = useMemo(() => catalog.map((personne) => personne.idPersonne), [catalog])
   const affectationQueries = usePersonnesAffectations(personneIds)
-  const familleAffectationQueries = usePersonnesFamilles(personneIds)
+  const familleAffectationQueries = usePersonnesFamilles(personneIds, true, canReadFamilles)
   const departements = departementsQuery.data?.data ?? []
   const departementNames = useMemo(
     () => new Map(departements.map((departement) => [departement.idDepartement, departement.nom])),
@@ -358,6 +358,7 @@ export function PersonnesPage() {
             ))}
           </Select>
         )}
+        {canReadFamilles && (
         <Select
           value={familleFilter}
           onChange={(event) => {
@@ -374,6 +375,7 @@ export function PersonnesPage() {
             </option>
           ))}
         </Select>
+        )}
         <Button type="submit" variant="secondary">
           Rechercher
         </Button>

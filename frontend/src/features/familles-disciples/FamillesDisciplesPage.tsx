@@ -1,7 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useSyncExternalStore } from 'react'
-import { ArrowLeft, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Circle, ClipboardCheck, Plus, Search, UsersRound, UserRoundPlus } from 'lucide-react'
+import { ArrowLeft, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Circle, ClipboardCheck, Plus, Search, Trash2, UsersRound, UserRoundPlus } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -10,14 +10,15 @@ import { ApparitionScroll } from '@/components/ui/ApparitionScroll'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { DepartementBanner } from '@/features/departements/banner'
-import { isPastoralRole } from '@/features/auth/orgRoles'
+import { isPastoralRole, isSupervisionDisciple } from '@/features/auth/orgRoles'
 import { useAccessScope } from '@/features/auth/accessScope'
 import { useDepartements } from '@/features/departements/hooks'
 import { useCurrentUser, useHasPermission } from '@/stores/authStore'
 import { PERMISSIONS } from '@/lib/permissions'
+import { showSuccessFeedback } from '@/lib/successFeedback'
 import { syncAlertes } from '@/features/notifications/alertes'
 import { chargerProgrammationsFamilles, getDateChecklistCulte, getFamilleProgrammee, getProgrammationsFamilles, programmationFamilleDisponible, setDateChecklistCulte, setFamilleProgrammee, subscribeDateChecklistCulte, subscribeFamilleProgrammee } from './checklistDate'
-import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDiscipleResponsable, listFamillesDisciples, type FamilleDisciple } from './api'
+import { creerFamilleDisciple, getChecklistPreparationCulte, getFamilleDisciple, listFamillesDiscipleResponsable, listFamillesDisciples, supprimerFamilleDisciple, type FamilleDisciple } from './api'
 import { FamilleDiscipleOperations, GraphiqueCroissanceFamille } from './FamilleDiscipleOperations'
 
 const queryKeys = {
@@ -63,8 +64,8 @@ export function FamillesDisciplesPage() {
   )
 
   // Un responsable de famille spécifique ne voit QUE ses familles, même s'il a les permissions de création/modification
-  // Seuls les rôles pastoraux peuvent voir toutes les familles
-  const canViewAllFamilies = isPastoralRole(user)
+  // Seuls les rôles de supervision (pastoral, admin fonctionnel, DGE) peuvent voir toutes les familles
+  const canViewAllFamilies = isSupervisionDisciple(user)
 
   const families = canViewAllFamilies
     ? allFamilies
@@ -160,6 +161,17 @@ export function FamillesDisciplesPage() {
       setNomNouvelleFamille('')
     },
   })
+  const aDroitCreation = useHasPermission(PERMISSIONS.DISCIPLES_CREATE)
+  const peutArchiver = canViewAllFamilies || aDroitCreation
+  const [familleAArchiver, setFamilleAArchiver] = useState<FamilleDisciple | null>(null)
+  const suppression = useMutation({
+    mutationFn: (famille: FamilleDisciple) => supprimerFamilleDisciple(famille.idFamilleDisciple),
+    onSuccess: async () => {
+      setFamilleAArchiver(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.all })
+      showSuccessFeedback('La famille a bien été archivée.')
+    },
+  })
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -238,7 +250,20 @@ export function FamillesDisciplesPage() {
                       <h3 className="text-base font-semibold text-slate-900">{family.nom}</h3>
                       <p className="mt-1 text-sm text-slate-600">Responsable : {family.responsableNom || 'À désigner'}</p>
                     </div>
-                    <Badge good={Boolean(family.responsableNom) && family.statutCompletude !== 'INCOMPLET'}>{family.idFamilleDisciple === familleProgrammeeId ? 'Programmée' : family.statutCompletude === 'INCOMPLET' ? 'À compléter' : family.responsableNom ? 'Active' : 'Responsable à désigner'}</Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge good={Boolean(family.responsableNom) && family.statutCompletude !== 'INCOMPLET'}>{family.idFamilleDisciple === familleProgrammeeId ? 'Programmée' : family.statutCompletude === 'INCOMPLET' ? 'À compléter' : family.responsableNom ? 'Active' : 'Responsable à désigner'}</Badge>
+                      {peutArchiver && (
+                        <button
+                          type="button"
+                          aria-label={`Supprimer ${family.nom}`}
+                          title="Supprimer la famille"
+                          onClick={() => { suppression.reset(); setFamilleAArchiver(family) }}
+                          className="inline-flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
                     <div className="rounded-lg bg-slate-50 p-3"><p className="text-slate-500">Membres actifs</p><p className="mt-1 font-semibold text-slate-900">{composition.length}</p></div>
@@ -286,6 +311,31 @@ export function FamillesDisciplesPage() {
             <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">Date de début<Input type="date" value={dateDebutNouvelleFamille} onChange={(event) => setDateDebutNouvelleFamille(event.target.value)} required /></label>
             <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setCreationOuverte(false)}>Annuler</Button><Button type="submit" isLoading={creationMutation.isPending} disabled={!nomNouvelleFamille.trim() || !dateDebutNouvelleFamille}><Plus className="size-4" />Créer la famille</Button></div>
           </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(familleAArchiver)} onOpenChange={(open) => !open && setFamilleAArchiver(null)}>
+        <DialogContent
+          title={`Supprimer « ${familleAArchiver?.nom ?? ''} » ?`}
+          description="La famille sera archivée : elle disparaîtra des listes et ne sera plus accessible, mais son historique (membres, cultes, rapports) est conservé."
+        >
+          {suppression.isError && (
+            <Alert variant="error" title="Suppression impossible">
+              {suppression.error.message}
+            </Alert>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setFamilleAArchiver(null)}>
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              isLoading={suppression.isPending}
+              className="bg-red-600 hover:bg-red-700"
+              onClick={() => familleAArchiver && suppression.mutate(familleAArchiver)}
+            >
+              Supprimer
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </main>

@@ -2,7 +2,7 @@ import { api } from '@/lib/apiClient'
 
 export type CompositionFamilleDisciple = {
   idComposition: string
-  idMembre: string
+  idMembre?: string | null
   idPersonne?: string
   numeroMembre?: string | null
   telephone?: string | null
@@ -10,8 +10,9 @@ export type CompositionFamilleDisciple = {
   nom?: string | null
   commentaireIntegration?: string | null
   nouveauVenu?: boolean
+  suiviFamilialTermine?: boolean
   dateAccueil?: string | null
-  departementOrigineId: string
+  departementOrigineId: string | null
   departementOrigineNom: string
   actif: boolean
 }
@@ -133,28 +134,68 @@ export async function creerFamilleDisciple(input: { nom: string; periodeDebut: s
   return data
 }
 
+export async function supprimerFamilleDisciple(familleId: string) {
+  await api.delete(`/familles-disciples/${familleId}`)
+}
+
 export type CandidatFamilleDisciple = {
   idPersonne: string
   prenom: string
   nom: string
   postnom?: string | null
   telephone?: string | null
+  statut?: string | null
+  statutMembre?: string | null
 }
 
-export async function listCandidatsFamilleDisciple(familleId: string) {
+export async function listCandidatsFamilleDisciple(
+  familleId: string,
+  type: 'membre' | 'nouveau_venu' = 'membre',
+) {
   const { data } = await api.get<{ data: CandidatFamilleDisciple[] }>(
     `/familles-disciples/${familleId}/candidats`,
+    { params: { type } },
   )
   return data.data
 }
 
 export async function admettreNouveauVenu(
   familleId: string,
-  payload: { idPersonne: string; dateAccueil: string; nouveauVenu?: boolean; prenom?: string; nom?: string },
+  payload: {
+    idPersonne?: string
+    dateAccueil: string
+    nouveauVenu?: boolean
+    prenom?: string
+    nom?: string
+    postnom?: string
+    dateNaissance?: string
+    sexe?: string
+    telephone?: string
+    adresse?: string
+    commentaireIntegration?: string
+    departementOrigineId?: string
+    accueilId?: string
+  },
 ) {
   const { data } = await api.post<CompositionFamilleDisciple>(
     `/familles-disciples/${familleId}/membres`,
-    { idPersonne: payload.idPersonne, dateAccueil: payload.dateAccueil, nouveauVenu: payload.nouveauVenu ?? true },
+    {
+      ...(payload.idPersonne ? { idPersonne: payload.idPersonne } : {}),
+      dateAccueil: payload.dateAccueil,
+      nouveauVenu: payload.nouveauVenu ?? true,
+      ...(payload.prenom ? { prenom: payload.prenom } : {}),
+      ...(payload.nom ? { nom: payload.nom } : {}),
+      ...(payload.postnom ? { postnom: payload.postnom } : {}),
+      ...(payload.dateNaissance ? { dateNaissance: payload.dateNaissance } : {}),
+      ...(payload.sexe ? { sexe: payload.sexe } : {}),
+      ...(payload.telephone ? { telephone: payload.telephone } : {}),
+      ...(payload.adresse ? { adresse: payload.adresse } : {}),
+      ...(payload.commentaireIntegration
+        ? { commentaireIntegration: payload.commentaireIntegration }
+        : {}),
+      ...(payload.departementOrigineId ? { departementOrigineId: payload.departementOrigineId } : {}),
+      ...(payload.accueilId ? { accueilId: payload.accueilId } : {}),
+    },
   )
   return data
 }
@@ -167,7 +208,7 @@ export async function retirerMembreFamille(familleId: string, compositionId: str
 export async function modifierStatutMembreFamille(
   familleId: string,
   compositionId: string,
-  payload: { nouveauVenu: boolean; actif: boolean },
+  payload: { nouveauVenu: boolean; suiviFamilialTermine: boolean },
 ) {
   const { data } = await api.patch<CompositionFamilleDisciple>(
     `/familles-disciples/${familleId}/membres/${compositionId}`,

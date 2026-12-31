@@ -17,52 +17,9 @@ export type CreneauBenevole = {
   nomPersonne?: string
 }
 
-const ACCUEIL_ID = 'd4f6b8c0-0006-4000-8000-000000000001'
-const LOUANGE_ID = 'd4f6b8c0-0006-4000-8000-000000000002'
+const seedFiches: Record<string, FicheEquipe[]> = {}
 
-const seedFiches: Record<string, FicheEquipe[]> = {
-  [ACCUEIL_ID]: [
-    {
-      idPersonne: 'b2d4f6a8-0004-4000-8000-00000000000a',
-      responsabilite: 'Supervision des hospices',
-      disponibilite: 'disponible',
-    },
-    {
-      idPersonne: 'b2d4f6a8-0004-4000-8000-000000000001',
-      responsabilite: 'Accueil porte principale',
-      disponibilite: 'partiel',
-    },
-  ],
-  [LOUANGE_ID]: [
-    {
-      idPersonne: 'b2d4f6a8-0004-4000-8000-00000000000a',
-      responsabilite: 'Supervision musicale',
-      disponibilite: 'disponible',
-    },
-    {
-      idPersonne: 'b2d4f6a8-0004-4000-8000-000000000007',
-      responsabilite: 'Direction de la louange',
-      disponibilite: 'disponible',
-    },
-  ],
-}
-
-const seedCreneaux: Record<string, CreneauBenevole[]> = {
-  [LOUANGE_ID]: [
-    {
-      id: 'ben-louange-1',
-      date: '2026-09-27',
-      besoin: 'Choeur du dimanche',
-      idPersonne: 'b2d4f6a8-0004-4000-8000-000000000007',
-      nomPersonne: 'Pierre MWAMBA',
-    },
-    {
-      id: 'ben-louange-2',
-      date: '2026-10-04',
-      besoin: 'Régie son',
-    },
-  ],
-}
+const seedCreneaux: Record<string, CreneauBenevole[]> = {}
 
 function cloneFiches() {
   return Object.fromEntries(

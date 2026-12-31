@@ -53,6 +53,18 @@ export function isMembreDge(user?: CurrentUser | null) {
   return user?.roles.some((role) => role.code === ROLE_CODES.MEMBRE_DGE) ?? false
 }
 
+const ROLES_SUPERVISION_DISCIPLES = new Set<string>([
+  ROLE_CODES.PASTEUR,
+  ROLE_CODES.CONSEIL_PASTORAL,
+  ROLE_CODES.ADMIN_FONCTIONNEL,
+  ROLE_CODES.MEMBRE_DGE,
+])
+
+/** Supervision complète des Familles des Disciples : mêmes rôles que le backend. */
+export function isSupervisionDisciple(user?: CurrentUser | null) {
+  return user?.roles.some((role) => ROLES_SUPERVISION_DISCIPLES.has(role.code)) ?? false
+}
+
 export function isAdminFonctionnel(user?: CurrentUser | null) {
   const permissions = user?.permissions ?? []
   return permissions.includes(PERMISSIONS.COMPTES_CREATE) && permissions.includes(PERMISSIONS.ROLES_MANAGE)

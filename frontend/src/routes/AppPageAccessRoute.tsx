@@ -34,7 +34,7 @@ export function AppPageAccessRoute() {
         if (scope.isLoading) {
           return <ChargementCentre label="Vérification de votre espace…" page />
         }
-        if (scope.isResponsableFamilleDisciple) {
+        if (scope.homePath !== '/') {
           return <Navigate to={scope.homePath} replace />
         }
       }

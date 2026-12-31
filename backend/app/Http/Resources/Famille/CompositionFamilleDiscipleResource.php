@@ -9,7 +9,7 @@ class CompositionFamilleDiscipleResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $personne = $this->membre?->personne;
+        $personne = $this->personne ?? $this->membre?->personne;
 
         return [
             'idComposition' => $this->id_composition,
@@ -22,6 +22,7 @@ class CompositionFamilleDiscipleResource extends JsonResource
             'commentaireIntegration' => $this->commentaire_integration,
             'adhesionConfirmee' => true,
             'nouveauVenu' => (bool) $this->nouveau_venu,
+            'suiviFamilialTermine' => (bool) $this->suivi_familial_termini,
             'dateAccueil' => $this->date_debut?->toDateString(),
             'departementOrigineId' => $this->departement_origine_id,
             'departementOrigineNom' => $this->departementOrigine?->nom ?? '',

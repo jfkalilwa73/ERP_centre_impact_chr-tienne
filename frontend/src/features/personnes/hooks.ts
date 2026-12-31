@@ -154,12 +154,12 @@ export function usePersonneFamilles(personneId: string | undefined, enabled = tr
   })
 }
 
-export function usePersonnesFamilles(personneIds: string[], actif = true) {
+export function usePersonnesFamilles(personneIds: string[], actif = true, enabled = true) {
   return useQueries({
     queries: personneIds.map((personneId) => ({
       queryKey: [...personneKeys.familles(personneId), actif ? 'actif' : 'all'],
       queryFn: () => listPersonneFamilles(personneId, actif === true ? true : undefined),
-      enabled: Boolean(personneId),
+      enabled: enabled && Boolean(personneId),
     })),
   })
 }

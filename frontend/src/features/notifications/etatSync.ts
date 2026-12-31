@@ -36,10 +36,10 @@ function estAdmin() {
 
 function clesCourantes(): EtatNotifications {
   const idPersonne = currentUser()?.personne.idPersonne
-  if (!idPersonne) return { lus: [], masques: [] }
+  if (!idPersonne) return clesCourantesDepuisServeur()
   const admin = estAdmin()
-  const lusCourants = new Set<string>()
-  const masquesCourants = new Set<string>()
+  const lusCourants = new Set<string>(lus)
+  const masquesCourants = new Set<string>(masques)
 
   listCirculations().forEach((item) => {
     const cle = `c:${item.sourceKey ?? item.id}`

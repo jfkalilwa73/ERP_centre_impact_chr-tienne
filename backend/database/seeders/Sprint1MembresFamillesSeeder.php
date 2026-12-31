@@ -2,28 +2,27 @@
 
 namespace Database\Seeders;
 
+use App\Models\AffecterFamilleImpact;
+use App\Models\CompositionFamilleDisciple;
+use App\Models\Departement;
+use App\Models\Famille;
+use App\Models\FamilleDisciple;
+use App\Models\FamilleImpact;
+use App\Models\Membre;
+use App\Models\Personne;
+use App\Models\PresenceFamilleImpact;
+use App\Models\RelationFamiliale;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use App\Models\User;
-use App\Models\Personne;
-use App\Models\Membre;
-use App\Models\Famille;
-use App\Models\RelationFamiliale;
-use App\Models\FamilleImpact;
-use App\Models\AffecterFamilleImpact;
-use App\Models\PresenceFamilleImpact;
-use App\Models\HistoriqueStatutMembre;
-use App\Models\FamilleDisciple;
-use App\Models\CompositionFamilleDisciple;
-use App\Models\Site;
-use Carbon\Carbon;
 
 class Sprint1MembresFamillesSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->command->info("🚀 DÉBUT DU SEEDER SPRINT 1 — MEMBRES & FAMILLES (Contexte UPN / Kinshasa)");
+        $this->command->info('🚀 DÉBUT DU SEEDER SPRINT 1 — MEMBRES & FAMILLES (Contexte UPN / Kinshasa)');
         $this->command->newLine();
 
         // ---------------------------------------------------------
@@ -40,7 +39,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
             // ---------------------------------------------------------
             // 1. Création des personnes (identités physiques)
             // ---------------------------------------------------------
-            $this->command->info("1. Création des personnes et membres...");
+            $this->command->info('1. Création des personnes et membres...');
 
             $noms = [
                 'Nuru', 'Mbuyi', 'Kanda', 'Tshimanga', 'Lubaki', 'Mpiana', 'Kabasele', 'Nlandu',
@@ -84,7 +83,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                 $jourNaissance = rand(1, 28);
                 $dateNaissance = sprintf('%04d-%02d-%02d', $anneeNaissance, $moisNaissance, $jourNaissance);
                 $commune = $communes[array_rand($communes)];
-                $telephone = '+243' . rand(810000000, 999999999);
+                $telephone = '+243'.rand(810000000, 999999999);
 
                 $personneId = (string) Str::uuid();
                 $personne = Personne::create([
@@ -95,7 +94,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                     'date_naissance' => $dateNaissance,
                     'sexe' => $sexe,
                     'telephone' => $telephone,
-                    'adresse' => 'Avenue ' . rand(1, 150) . ', Quartier ' . strtolower($commune) . ', Commune de ' . $commune . ', Kinshasa',
+                    'adresse' => 'Avenue '.rand(1, 150).', Quartier '.strtolower($commune).', Commune de '.$commune.', Kinshasa',
                     'statut' => 'actif',
                 ]);
 
@@ -144,7 +143,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
             // ---------------------------------------------------------
             // 2. Création des familles (25)
             // ---------------------------------------------------------
-            $this->command->info("2. Création des familles...");
+            $this->command->info('2. Création des familles...');
             $nombreFamilles = 25;
             $famillesCrees = [];
 
@@ -163,7 +162,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
             ];
 
             for ($i = 0; $i < $nombreFamilles; $i++) {
-                $nomFamille = $nomsFamille[$i] ?? 'Famille ' . $noms[array_rand($noms)];
+                $nomFamille = $nomsFamille[$i] ?? 'Famille '.$noms[array_rand($noms)];
                 $familleId = (string) Str::uuid();
 
                 // Responsable légal : une personne parmi celles créées
@@ -173,8 +172,8 @@ class Sprint1MembresFamillesSeeder extends Seeder
                 $famille = Famille::create([
                     'id_famille' => $familleId,
                     'nom_famille' => $nomFamille,
-                    'adresse' => 'Avenue ' . rand(1, 200) . ', Commune de ' . $communes[array_rand($communes)] . ', Kinshasa',
-                    'telephone_principal' => '+243' . rand(810000000, 999999999),
+                    'adresse' => 'Avenue '.rand(1, 200).', Commune de '.$communes[array_rand($communes)].', Kinshasa',
+                    'telephone_principal' => '+243'.rand(810000000, 999999999),
                     'responsable_legal_id' => $responsable['id'],
                 ]);
 
@@ -190,7 +189,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
             // ---------------------------------------------------------
             // 3. Relations familiales (conjoints, parents-enfants, tuteurs)
             // ---------------------------------------------------------
-            $this->command->info("3. Création des relations familiales...");
+            $this->command->info('3. Création des relations familiales...');
             $nombreRelations = 0;
 
             foreach ($famillesCrees as $famille) {
@@ -209,7 +208,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                     return $p['sexe'] === $sexeConjoint && $p['id'] !== $famille['responsable_id'];
                 }));
 
-                if (!empty($candidatsConjoint) && rand(1, 100) <= 80) {
+                if (! empty($candidatsConjoint) && rand(1, 100) <= 80) {
                     $conjoint = $candidatsConjoint[array_rand($candidatsConjoint)];
                     RelationFamiliale::create([
                         'id_relation' => (string) Str::uuid(),
@@ -332,7 +331,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                 $autresPersonnes = array_values(array_filter($personnesCrees, function ($p) use ($responsableId) {
                     return $p['id'] !== $responsableId;
                 }));
-                if (!empty($autresPersonnes) && rand(1, 100) <= 70) {
+                if (! empty($autresPersonnes) && rand(1, 100) <= 70) {
                     $adjoint = $autresPersonnes[array_rand($autresPersonnes)];
                 }
 
@@ -340,7 +339,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                     'id_famille' => (string) Str::uuid(),
                     'code' => $fi['code'],
                     'nom' => $fi['nom'],
-                    'description' => 'Famille d\'impact communautaire — ' . $fi['nom'],
+                    'description' => 'Famille d\'impact communautaire — '.$fi['nom'],
                     'responsable_id' => $responsableId,
                     'adjoint_id' => $adjoint ? $adjoint['id'] : null,
                     'capacite_max' => $fi['capacite_max'],
@@ -357,7 +356,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                 ];
             }
 
-            $this->command->info("   ✅ " . count($famillesImpactCrees) . " familles d'impact créées.");
+            $this->command->info('   ✅ '.count($famillesImpactCrees)." familles d'impact créées.");
 
             // ---------------------------------------------------------
             // 5. Affectation des membres aux familles d'impact
@@ -392,7 +391,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
             // ---------------------------------------------------------
             // 6. Présences aux réunions (reporting)
             // ---------------------------------------------------------
-            $this->command->info("6. Enregistrement des présences aux réunions...");
+            $this->command->info('6. Enregistrement des présences aux réunions...');
             $nombrePresences = 0;
 
             $affectationsActives = AffecterFamilleImpact::where('actif', true)->get();
@@ -421,7 +420,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
             // ---------------------------------------------------------
             // 7. Changements de statut membres (test historique)
             // ---------------------------------------------------------
-            $this->command->info("7. Changements de statut membres (test historique)...");
+            $this->command->info('7. Changements de statut membres (test historique)...');
             $nombreChangements = 0;
 
             // Sélectionner 12 membres actifs pour simuler des changements de statut
@@ -437,7 +436,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                 $nouveauStatut = $index % 3 === 0 ? 'inactif' : ($index % 3 === 1 ? 'en_attente' : 'archive');
 
                 $membreModel = Membre::where('id_membre', $membre['id'])->first();
-                if (!$membreModel) {
+                if (! $membreModel) {
                     continue;
                 }
 
@@ -458,11 +457,11 @@ class Sprint1MembresFamillesSeeder extends Seeder
             // ---------------------------------------------------------
             // 8. Familles des Disciples (groupes de travail transversaux)
             // ---------------------------------------------------------
-            $this->command->info("8. Création des Familles des Disciples...");
+            $this->command->info('8. Création des Familles des Disciples...');
             $nombreFamillesDisciple = 3;
             $famillesDiscipleCrees = [];
 
-            $departementsActifs = \App\Models\Departement::where('actif', true)->get();
+            $departementsActifs = Departement::where('actif', true)->get();
 
             if ($departementsActifs->isNotEmpty() && count($membresActifs ?? []) > 0) {
                 $membresActifsDisciples = array_values(array_filter($membresCrees, function ($m) {
@@ -475,7 +474,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
 
                     $familleDisciple = FamilleDisciple::create([
                         'id_famille_disciple' => $familleDiscipleId,
-                        'nom' => 'Famille des Disciples ' . chr(65 + $d),
+                        'nom' => 'Famille des Disciples '.chr(65 + $d),
                         'periode_debut' => $periodeDebut,
                         'periode_fin' => null,
                         'responsable_id' => $membresActifsDisciples[array_rand($membresActifsDisciples)]['id_personne'],
@@ -488,10 +487,10 @@ class Sprint1MembresFamillesSeeder extends Seeder
 
                     foreach ($departementsListe as $departement) {
                         $candidats = array_values(array_filter($membresActifsDisciples, function ($m) use ($membresUtilises) {
-                            return !in_array($m['id'], $membresUtilises, true);
+                            return ! in_array($m['id'], $membresUtilises, true);
                         }));
 
-                        if (!empty($candidats)) {
+                        if (! empty($candidats)) {
                             $membreChoisi = $candidats[array_rand($candidats)];
                             $membresUtilises[] = $membreChoisi['id'];
 
@@ -499,6 +498,7 @@ class Sprint1MembresFamillesSeeder extends Seeder
                                 'id_composition' => (string) Str::uuid(),
                                 'id_famille_disciple' => $familleDiscipleId,
                                 'id_membre' => $membreChoisi['id'],
+                                'id_personne' => $membreChoisi['id_personne'],
                                 'departement_origine_id' => $departement['id_departement'],
                                 'date_debut' => now(),
                                 'date_fin' => null,
@@ -509,29 +509,29 @@ class Sprint1MembresFamillesSeeder extends Seeder
 
                     $famillesDiscipleCrees[] = [
                         'id' => $familleDiscipleId,
-                        'nom' => 'Famille des Disciples ' . chr(65 + $d),
+                        'nom' => 'Famille des Disciples '.chr(65 + $d),
                         'nb_compositions' => count($membresUtilises),
                     ];
                 }
             }
 
-            $this->command->info("   ✅ " . count($famillesDiscipleCrees) . " Familles des Disciples créées.");
+            $this->command->info('   ✅ '.count($famillesDiscipleCrees).' Familles des Disciples créées.');
 
             // ---------------------------------------------------------
             // Récapitulatif
             // ---------------------------------------------------------
             $this->command->newLine();
-            $this->command->info("🏁 FIN DU SEEDER SPRINT 1 — MEMBRES & FAMILLES");
+            $this->command->info('🏁 FIN DU SEEDER SPRINT 1 — MEMBRES & FAMILLES');
             $this->command->info("   • Personnes : {$nombreMembres}");
             $this->command->info("   • Membres : {$nombreMembres}");
             $this->command->info("   • Familles : {$nombreFamilles}");
             $this->command->info("   • Relations familiales : {$nombreRelations}");
-            $this->command->info("   • Familles d'impact : " . count($famillesImpactCrees));
+            $this->command->info("   • Familles d'impact : ".count($famillesImpactCrees));
             $this->command->info("   • Affectations familles d'impact : {$nombreAffectations}");
             $this->command->info("   • Présences : {$nombrePresences}");
             $this->command->info("   • Changements de statut : {$nombreChangements}");
-            $this->command->info("   • Familles des Disciples : " . count($famillesDiscipleCrees));
-            $this->command->info("   ✅ Tout est opérationnel !");
+            $this->command->info('   • Familles des Disciples : '.count($famillesDiscipleCrees));
+            $this->command->info('   ✅ Tout est opérationnel !');
         });
     }
 }
