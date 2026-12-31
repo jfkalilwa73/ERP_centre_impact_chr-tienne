@@ -55,7 +55,10 @@ export function LoginPage() {
       (navigator as Navigator & { standalone?: boolean }).standalone === true
     if (estStandalone) return
     fetch('/app.apk', { method: 'HEAD' })
-      .then((reponse) => setApkDisponible(reponse.ok))
+      .then((reponse) => {
+        const type = reponse.headers.get('content-type') ?? ''
+        setApkDisponible(reponse.ok && !type.includes('text/html'))
+      })
       .catch(() => setApkDisponible(false))
   }, [])
 
