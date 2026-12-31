@@ -27,6 +27,8 @@ export const PERMISSIONS = {
   DISCIPLES_READ: 'disciples.read',
   DISCIPLES_CREATE: 'disciples.create',
   DISCIPLES_UPDATE: 'disciples.update',
+  DISCIPLES_ACCUEILLIR: 'disciples.accueillir',
+  DISCIPLES_RATACHER: 'disciples.rattacher',
   ROLES_READ: 'roles.read',
   ROLES_MANAGE: 'roles.manage',
   AUDIT_READ: 'audit.read',

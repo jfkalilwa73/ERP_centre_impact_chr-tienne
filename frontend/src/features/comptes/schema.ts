@@ -13,6 +13,7 @@ export type DepartmentScopedRoleIds = {
   chefDepartement?: string
   superviseur?: string
   responsableDisciples?: string
+  chefFamille?: string
 }
 
 /**
@@ -42,6 +43,7 @@ export function compteSchema(isEditing: boolean, scopedRoleIds: DepartmentScoped
         superviseur: z.array(z.string()),
       }),
       famillesDisciples: z.array(z.string()),
+      familleImpactId: z.string(),
     })
     .superRefine((values, ctx) => {
       if (
@@ -76,6 +78,18 @@ export function compteSchema(isEditing: boolean, scopedRoleIds: DepartmentScoped
           code: 'custom',
           path: ['famillesDisciples'],
           message: 'Choisissez au moins une famille des disciples pour ce responsable.',
+        })
+      }
+
+      if (
+        scopedRoleIds.chefFamille &&
+        values.idRoles.includes(scopedRoleIds.chefFamille) &&
+        !values.familleImpactId
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['familleImpactId'],
+          message: 'Choisissez la famille d’impact confiée à ce chef.',
         })
       }
 
@@ -124,6 +138,7 @@ export const emptyCompteForm: CompteFormValues = {
   idRoles: [],
   roleDepartments: { chefDepartement: [], superviseur: [] },
   famillesDisciples: [],
+  familleImpactId: '',
 }
 
 export function toCompteCreate(values: CompteFormValues): CompteCreate {

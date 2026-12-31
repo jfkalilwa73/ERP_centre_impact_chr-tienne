@@ -16,6 +16,7 @@ class UpdateCompositionFamilleDiscipleRequest extends FormRequest
         return [
             'actif' => ['sometimes', 'boolean'],
             'nouveauVenu' => ['sometimes', 'boolean'],
+            'suiviFamilialTermine' => ['sometimes', 'boolean'],
         ];
     }
 }

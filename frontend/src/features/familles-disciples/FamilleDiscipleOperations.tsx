@@ -11,10 +11,16 @@ import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { useFamilles } from '@/features/familles/hooks'
 import { usePersonnesFamilles } from '@/features/personnes/hooks'
-import { useHasPermission } from '@/stores/authStore'
+import { useCurrentUser, useHasPermission } from '@/stores/authStore'
+import { isSupervisionDisciple } from '@/features/auth/orgRoles'
 import { PERMISSIONS } from '@/lib/permissions'
 import { syncAlertes } from '@/features/notifications/alertes'
-import type { Personne } from '@/types'
+import {
+  getIntegrationVersion,
+  listerAccueillis,
+  marquerAccueilliAdmis,
+  subscribeIntegration,
+} from '@/features/departements/integration'
 import {
   admettreNouveauVenu,
   enregistrerChecklistPreparationCulte,
@@ -81,10 +87,6 @@ function normaliserRecherche(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr-FR').trim()
 }
 
-function nomPersonne(personne: Pick<Personne, 'prenom' | 'nom'>) {
-  return `${personne.prenom} ${personne.nom}`.trim()
-}
-
 function Tag({ children, tone = 'blue', title }: { children: ReactNode; tone?: 'blue' | 'green' | 'amber'; title?: string }) {
   const tones = {
     blue: 'bg-sky-50 text-sky-800',
@@ -95,6 +97,37 @@ function Tag({ children, tone = 'blue', title }: { children: ReactNode; tone?: '
 }
 
 export type TypeRattachementDisciple = 'membre' | 'nouveau_venu'
+
+type OptionAdmission = {
+  cle: string
+  idPersonne?: string
+  accueilId?: string
+  prenom: string
+  nom: string
+  telephone?: string | null
+  dateAccueil?: string
+  statut?: string | null
+  statutMembre?: string | null
+}
+
+const STATUTS_NON_ACTIFS: Record<string, string> = {
+  en_attente: 'membre en attente',
+  inactif: 'membre inactif',
+  archive: 'membre archivé',
+}
+
+const STATUTS_PERSONNE: Record<string, string> = {
+  inactif: 'personne inactive',
+  archive: 'personne archivée',
+}
+
+function libelleStatutsCandidat(item: { statut?: string | null; statutMembre?: string | null }) {
+  const labels = [
+    item.statutMembre && item.statutMembre !== 'actif' ? STATUTS_NON_ACTIFS[item.statutMembre] : null,
+    item.statut && item.statut !== 'actif' ? STATUTS_PERSONNE[item.statut] : null,
+  ].filter(Boolean)
+  return labels.length > 0 ? ` · ${labels.join(' · ')}` : ''
+}
 
 const TYPES_RATTACHEMENT: { id: TypeRattachementDisciple; label: string }[] = [
   { id: 'membre', label: 'Membre de l’église' },
@@ -115,6 +148,9 @@ export function RattacherMembreDialog({
   typeFixe?: TypeRattachementDisciple
 }) {
   const queryClient = useQueryClient()
+  const integrationVersion = useSyncExternalStore(subscribeIntegration, getIntegrationVersion, getIntegrationVersion)
+  void integrationVersion
+  const accueillis = listerAccueillis()
   const [familleId, setFamilleId] = useState(famille?.idFamilleDisciple ?? '')
   const [search, setSearch] = useState('')
   const [personneId, setPersonneId] = useState(personne?.idPersonne ?? '')
@@ -129,25 +165,72 @@ export function RattacherMembreDialog({
     'cette famille'
 
   const candidatsQuery = useQuery({
-    queryKey: ['familles-disciples', familleId, 'candidats'],
-    queryFn: () => listCandidatsFamilleDisciple(familleId),
-    enabled: open && !personne && Boolean(familleId),
+    queryKey: ['familles-disciples', familleId, 'candidats', 'membre'],
+    queryFn: () => listCandidatsFamilleDisciple(familleId, 'membre'),
+    enabled: open && !personne && type === 'membre' && Boolean(familleId),
   })
-  const personnes = candidatsQuery.data ?? []
+
+  const optionsAdmission: OptionAdmission[] =
+    type === 'membre'
+      ? (candidatsQuery.data ?? []).map((item) => ({
+          cle: item.idPersonne,
+          idPersonne: item.idPersonne,
+          prenom: item.prenom ?? '',
+          nom: item.nom,
+          telephone: item.telephone ?? null,
+          statut: item.statut ?? null,
+          statutMembre: item.statutMembre ?? null,
+        }))
+      : accueillis
+          .filter((item) => item.idFamilleDisciple === familleId && !item.admis)
+          .map((item) => ({
+            cle: `accueil:${item.id}`,
+            accueilId: item.id,
+            prenom: item.prenom,
+            nom: item.nom,
+            telephone: item.telephone || null,
+            dateAccueil: item.dateAccueil,
+          }))
+
   const personneFixe = personne
     ? { idPersonne: personne.idPersonne, prenom: personne.prenom ?? '', nom: personne.nom }
     : null
-  const personneChoisie = personneFixe ?? personnes.find((item) => item.idPersonne === personneId) ?? null
+  const optionChoisie = optionsAdmission.find((item) => item.cle === personneId) ?? null
+  const personneChoisie =
+    personneFixe ??
+    (optionChoisie?.idPersonne
+      ? { idPersonne: optionChoisie.idPersonne, prenom: optionChoisie.prenom, nom: optionChoisie.nom }
+      : null)
 
   const admission = useMutation({
-    mutationFn: () =>
-      admettreNouveauVenu(familleId, {
-        idPersonne: personneId,
+    mutationFn: async () => {
+      if (optionChoisie?.accueilId) {
+        const accueil = accueillis.find((item) => item.id === optionChoisie.accueilId)
+        const composition = await admettreNouveauVenu(familleId, {
+          dateAccueil,
+          nouveauVenu: true,
+          prenom: accueil?.prenom,
+          nom: accueil?.nom,
+          postnom: accueil?.postnom,
+          dateNaissance: accueil?.dateNaissance,
+          sexe: accueil?.sexe,
+          telephone: accueil?.telephone,
+          adresse: accueil?.adresse,
+          commentaireIntegration: accueil?.commentaire,
+          departementOrigineId: accueil?.idDepartementIntegration,
+          accueilId: accueil?.id,
+        })
+        marquerAccueilliAdmis(optionChoisie.accueilId)
+        return composition
+      }
+      return admettreNouveauVenu(familleId, {
+        idPersonne: optionChoisie?.idPersonne ?? personneId,
         dateAccueil,
         nouveauVenu: type === 'nouveau_venu',
         prenom: personneChoisie?.prenom,
         nom: personneChoisie?.nom,
-      }),
+      })
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['familles-disciples'] })
       void queryClient.invalidateQueries({ queryKey: ['personnes', 'famille-disciple', personneId] })
@@ -155,17 +238,18 @@ export function RattacherMembreDialog({
     },
   })
 
-  const choix = personnes.filter((item) => {
-    const nom = nomPersonne(item).toLowerCase()
+  const choix = optionsAdmission.filter((item) => {
+    const nom = `${item.prenom} ${item.nom}`.toLowerCase()
     return nom.includes(search.trim().toLowerCase())
   })
+  const listeMembres = type === 'membre'
 
   const titre = type === 'nouveau_venu' ? 'Accueillir un nouveau venu' : 'Rattacher un membre de l’église'
   const peutSoumettre =
     Boolean(familleId) &&
     Boolean(personneId) &&
     Boolean(dateAccueil) &&
-    (Boolean(personne) || candidatsQuery.isSuccess)
+    (Boolean(personne) || !listeMembres || candidatsQuery.isSuccess)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -204,7 +288,7 @@ export function RattacherMembreDialog({
           {!typeFixe && (
             <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">
               Type de rattachement
-              <Select value={type} onChange={(event) => setType(event.target.value as TypeRattachementDisciple)}>
+              <Select value={type} onChange={(event) => { setType(event.target.value as TypeRattachementDisciple); if (!personne) setPersonneId('') }}>
                 {TYPES_RATTACHEMENT.map((item) => (
                   <option key={item.id} value={item.id}>{item.label}</option>
                 ))}
@@ -222,17 +306,35 @@ export function RattacherMembreDialog({
                 <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom ou prénom" disabled={!familleId} />
               </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">
-                Personne à rattacher
-                <Select value={personneId} onChange={(event) => setPersonneId(event.target.value)} required disabled={!familleId}>
+                {type === 'nouveau_venu' ? 'Nouvel accueilli à intégrer' : 'Personne à rattacher'}
+                <Select
+                  value={personneId}
+                  onChange={(event) => {
+                    const valeur = event.target.value
+                    setPersonneId(valeur)
+                    const option = optionsAdmission.find((item) => item.cle === valeur)
+                    if (option?.dateAccueil) setDateAccueil(option.dateAccueil)
+                  }}
+                  required
+                  disabled={!familleId}
+                >
                   <option value="">{familleId ? 'Choisir une personne' : 'Choisissez d’abord une famille'}</option>
-                  {choix.map((item) => <option key={item.idPersonne} value={item.idPersonne}>{nomPersonne(item)}</option>)}
+                  {choix.map((item) => (
+                    <option key={item.cle} value={item.cle}>
+                      {item.prenom ? `${item.prenom} ` : ''}{item.nom}{item.telephone ? ` · ${item.telephone}` : ''}{libelleStatutsCandidat(item)}
+                    </option>
+                  ))}
                 </Select>
               </label>
-              {!familleId && <p className="text-xs text-slate-500">Sélectionnez d’abord la famille pour voir les membres disponibles.</p>}
-              {familleId && candidatsQuery.isLoading && <p role="status" className="text-sm text-slate-600">Chargement des membres disponibles…</p>}
-              {familleId && candidatsQuery.isError && <Alert variant="error" title="Répertoire des personnes indisponible">{candidatsQuery.error.message}</Alert>}
-              {familleId && candidatsQuery.isSuccess && choix.length === 0 && (
-                <p className="text-sm text-slate-600">Aucun membre disponible à rattacher. La personne doit d’abord être enregistrée comme membre de l’église.</p>
+              {!familleId && <p className="text-xs text-slate-500">Sélectionnez d’abord la famille pour voir les personnes disponibles.</p>}
+              {familleId && listeMembres && candidatsQuery.isLoading && <p role="status" className="text-sm text-slate-600">Chargement des personnes disponibles…</p>}
+              {familleId && listeMembres && candidatsQuery.isError && <Alert variant="error" title="Répertoire des personnes indisponible">{candidatsQuery.error.message}</Alert>}
+              {familleId && choix.length === 0 && !(listeMembres && (candidatsQuery.isLoading || candidatsQuery.isError)) && (
+                <p className="text-sm text-slate-600">
+                  {type === 'nouveau_venu'
+                    ? 'Aucun nouvel accueilli attribué à cette famille. Enregistrez-le d’abord dans le registre « Nouveaux accueillis » du département d’accueil.'
+                    : 'Aucune personne du répertoire à rattacher.'}
+                </p>
               )}
             </>
           )}
@@ -255,11 +357,16 @@ export function RattacherMembreDialog({
 function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple; onAdmettre: (type: TypeRattachementDisciple) => void }) {
   const membres = famille.compositions ?? []
   const queryClient = useQueryClient()
+  const user = useCurrentUser()
+  const permissionUpdate = useHasPermission(PERMISSIONS.DISCIPLES_UPDATE)
+  const permissionAccueillir = useHasPermission(PERMISSIONS.DISCIPLES_ACCUEILLIR)
+  const peutRattacher = permissionUpdate || isSupervisionDisciple(user)
+  const peutAccueillir = peutRattacher || permissionAccueillir
   const [vue, setVue] = useState<'eglise' | 'nouveaux'>('eglise')
   const [membreARetirer, setMembreARetirer] = useState<CompositionFamilleDisciple | null>(null)
   const [membreAEditer, setMembreAEditer] = useState<CompositionFamilleDisciple | null>(null)
   const [nouveauVenuEdition, setNouveauVenuEdition] = useState(true)
-  const [suiviFamilialActifEdition, setSuiviFamilialActifEdition] = useState(true)
+  const [suiviFamilialTermineEdition, setSuiviFamilialTermineEdition] = useState(false)
   const [recherche, setRecherche] = useState('')
   const [departementFiltre, setDepartementFiltre] = useState('')
   const [familleImpactFiltre, setFamilleImpactFiltre] = useState('')
@@ -280,7 +387,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
     ids.push(affectation.idFamille)
     famillesImpactParPersonne.set(affectation.idPersonne, ids)
   }
-  const departements = [...new Map(membres.map((membre) => [membre.departementOrigineId, membre.departementOrigineNom])).entries()]
+  const departements = [...new Map(membres.filter((membre) => membre.departementOrigineId).map((membre) => [membre.departementOrigineId as string, membre.departementOrigineNom])).entries()]
     .map(([id, nom]) => ({ id, nom }))
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
   const termeRecherche = normaliserRecherche(recherche)
@@ -303,7 +410,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
   const modifierStatut = useMutation({
     mutationFn: () => modifierStatutMembreFamille(famille.idFamilleDisciple, membreAEditer!.idComposition, {
       nouveauVenu: nouveauVenuEdition,
-      actif: suiviFamilialActifEdition,
+      suiviFamilialTermine: suiviFamilialTermineEdition,
     }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['familles-disciples'] })
@@ -330,12 +437,16 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
             <button type="button" role="tab" aria-selected={vue === 'nouveaux'} onClick={() => { setVue('nouveaux'); setSituationEgliseFiltre('') }} className={`rounded-lg px-3 py-2 text-sm font-medium ${vue === 'nouveaux' ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-50'}`}>Nouveaux venus ({membres.filter((item) => item.nouveauVenu).length})</button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="secondary" className="h-10 whitespace-nowrap px-3 text-sm" onClick={() => onAdmettre('membre')}>
-              <UserPlus className="size-4" />Rattacher un membre
-            </Button>
-            <Button type="button" size="sm" className="h-10 whitespace-nowrap px-3 text-sm" onClick={() => onAdmettre('nouveau_venu')}>
-              <Sparkles className="size-4" />Accueillir un nouveau venu
-            </Button>
+            {peutRattacher && (
+              <Button type="button" size="sm" variant="secondary" className="h-10 whitespace-nowrap px-3 text-sm" onClick={() => onAdmettre('membre')}>
+                <UserPlus className="size-4" />Rattacher un membre
+              </Button>
+            )}
+            {peutAccueillir && (
+              <Button type="button" size="sm" className="h-10 whitespace-nowrap px-3 text-sm" onClick={() => onAdmettre('nouveau_venu')}>
+                <Sparkles className="size-4" />Accueillir un nouveau venu
+              </Button>
+            )}
           </div>
         </div>
         <div className="grid min-w-0 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:grid-cols-2 2xl:grid-cols-[minmax(11rem,1.2fr)_minmax(10rem,1fr)_minmax(16rem,1.5fr)_minmax(10rem,1fr)]">
@@ -397,7 +508,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
                     <td className="whitespace-nowrap px-4 py-4 font-medium text-slate-900">
                       {membre.idPersonne ? <Link className="hover:text-brand-700 hover:underline" to={`/personnes/${membre.idPersonne}`}>{[membre.prenom, membre.nom].filter(Boolean).join(' ') || membre.numeroMembre || 'Membre'}</Link> : [membre.prenom, membre.nom].filter(Boolean).join(' ') || membre.numeroMembre || 'Membre'}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-slate-600">{membre.departementOrigineNom}</td>
+                    <td className="whitespace-nowrap px-4 py-4 text-slate-600">{membre.departementOrigineNom || '—'}</td>
                     <td className="px-4 py-4 text-slate-600">
                       {(famillesImpactParPersonne.get(membre.idPersonne ?? '') ?? [])
                         .map((id) => nomsFamillesImpact.get(id))
@@ -415,7 +526,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
                           <Button type="button" size="sm" className="px-2" variant="secondary" title="Modifier la situation à l’église et le suivi familial" aria-label={`Modifier les statuts de ${membre.prenom ?? ''} ${membre.nom ?? ''}`} onClick={() => {
                             setMembreAEditer(membre)
                             setNouveauVenuEdition(Boolean(membre.nouveauVenu))
-                            setSuiviFamilialActifEdition(membre.actif)
+                            setSuiviFamilialTermineEdition(Boolean(membre.suiviFamilialTermine))
                             modifierStatut.reset()
                           }}>
                             <Pencil className="size-4" />Modifier
@@ -470,7 +581,7 @@ function FamilleMembresPanel({ famille, onAdmettre }: { famille: FamilleDisciple
             </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-800">
               Suivi familial
-              <Select value={suiviFamilialActifEdition ? 'actif' : 'termine'} onChange={(event) => setSuiviFamilialActifEdition(event.target.value === 'actif')}>
+              <Select value={suiviFamilialTermineEdition ? 'termine' : 'actif'} onChange={(event) => setSuiviFamilialTermineEdition(event.target.value === 'termine')}>
                 <option value="actif">En cours</option>
                 <option value="termine">Terminé</option>
               </Select>
@@ -1246,7 +1357,10 @@ export function FamilleDisciplePersonneCard({
   personneId: string
   personne?: { prenom?: string | null; nom: string }
 }) {
-  const canUpdate = useHasPermission(PERMISSIONS.DISCIPLES_UPDATE)
+  const permissionUpdate = useHasPermission(PERMISSIONS.DISCIPLES_UPDATE)
+  const permissionAccueillir = useHasPermission(PERMISSIONS.DISCIPLES_ACCUEILLIR)
+  const permissionRattacher = useHasPermission(PERMISSIONS.DISCIPLES_RATACHER)
+  const peutRattacher = permissionUpdate || permissionAccueillir || permissionRattacher
   const [rattachementOpen, setRattachementOpen] = useState(false)
   const query = useQuery({
     queryKey: ['personnes', 'famille-disciple', personneId],
@@ -1256,7 +1370,7 @@ export function FamilleDisciplePersonneCard({
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold text-slate-950">Famille des Disciples d’accueil</h2>
-        {canUpdate && (
+        {peutRattacher && (
           <Button type="button" size="sm" variant="secondary" onClick={() => setRattachementOpen(true)}>
             <UserPlus className="size-4" />Rattacher à une famille
           </Button>

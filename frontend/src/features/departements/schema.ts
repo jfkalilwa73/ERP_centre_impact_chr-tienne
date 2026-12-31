@@ -18,6 +18,8 @@ export const departementSchema = z.object({
     .max(100, 'Le nom ne peut pas dépasser 100 caractères.'),
   mission: z.string(),
   actif: z.boolean(),
+  roleIntegration: z.boolean(),
+  roleGestionPersonnes: z.boolean(),
 })
 
 export type DepartementFormValues = z.input<typeof departementSchema>
@@ -27,6 +29,8 @@ export const emptyDepartementForm: DepartementFormValues = {
   nom: '',
   mission: '',
   actif: true,
+  roleIntegration: false,
+  roleGestionPersonnes: false,
 }
 
 function optionalText(value: string): string | undefined {

@@ -5,14 +5,15 @@ namespace App\Http\Controllers\Api\V1\Organisation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organisation\StoreAffectationDepartementRequest;
 use App\Http\Resources\Organisation\AffectationDepartementResource;
+use App\Models\AffecterDepartement;
 use App\Models\Personne;
-use App\Services\Organisation\AffectationDepartementService;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
-use Illuminate\Http\Request;
 use App\Services\Acces\AccesPageService;
 use App\Services\Acces\PerimetreAccesService;
 use App\Services\Audit\AuditLogService;
+use App\Services\Organisation\AffectationDepartementService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
 
 class AffectationDepartementController extends Controller
@@ -75,6 +76,7 @@ class AffectationDepartementController extends Controller
     {
         $donnees = $request->validated();
         $this->exigerDepartement($request, $donnees['id_departement'] ?? $donnees['idDepartement'] ?? null);
+        $this->exigerDesignationSuperviseur($request, $donnees['fonction'] ?? null);
         $affectation = $this->affectations->affecter($personne, $donnees);
 
         $this->audits->enregistrer([
@@ -99,7 +101,14 @@ class AffectationDepartementController extends Controller
     public function destroy(Request $request, string $personneId, string $departementId): Response
     {
         $this->exigerDepartement($request, $departementId);
+        $affectation = AffecterDepartement::query()
+            ->where('id_personne', $personneId)
+            ->where('id_departement', $departementId)
+            ->where('actif', true)
+            ->first();
+        $this->exigerDesignationSuperviseur($request, $affectation?->fonction);
         $this->affectations->cloturer($personneId, $departementId);
+
         return response()->noContent();
     }
 
@@ -113,5 +122,17 @@ class AffectationDepartementController extends Controller
         }
 
         $this->accesPages->exigerPageUnite($request->user(), 'departement', $departementId, 'membres');
+    }
+
+    private function exigerDesignationSuperviseur(Request $request, mixed $fonction): void
+    {
+        if (! is_string($fonction) || ! str_contains(mb_strtolower($fonction), 'superviseur')) {
+            return;
+        }
+
+        $user = $request->user();
+        if (! $user || (! $this->perimetre->estAccesLarge($user) && ! $this->perimetre->aRoleSupervision($user))) {
+            abort(403, 'Seule la DGE désigne les superviseurs de département.');
+        }
     }
 }

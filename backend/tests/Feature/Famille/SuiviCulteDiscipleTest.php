@@ -183,7 +183,7 @@ class SuiviCulteDiscipleTest extends TestCase
 
         $disponible = $this->personneAvecMembre('Disponible');
         $this->personneAvecMembre('SansComposition');
-        Personne::query()->create([
+        $sansMembre = Personne::query()->create([
             'id_personne' => (string) Str::uuid(),
             'nom' => 'SansMembre',
             'prenom' => 'Pas',
@@ -195,8 +195,9 @@ class SuiviCulteDiscipleTest extends TestCase
 
         $ids = collect($reponse->json('data'))->pluck('idPersonne');
         $this->assertContains($disponible->id_personne, $ids);
+        $this->assertContains($sansMembre->id_personne, $ids);
         $this->assertNotContains($personneMembre->id_personne, $ids);
-        $this->assertCount(2, $ids);
+        $this->assertCount(4, $ids);
     }
 
     /** @return array{0: User, 1: FamilleDisciple, 2: Personne} */
@@ -248,6 +249,7 @@ class SuiviCulteDiscipleTest extends TestCase
             'id_composition' => (string) Str::uuid(),
             'id_famille_disciple' => $famille->id_famille_disciple,
             'id_membre' => Membre::query()->where('id_personne', $personneMembre->id_personne)->sole()->id_membre,
+            'id_personne' => $personneMembre->id_personne,
             'departement_origine_id' => $departement->id_departement,
             'date_debut' => now(),
             'actif' => true,

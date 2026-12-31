@@ -27,6 +27,7 @@ import type {
   Personne,
   Role,
 } from '@/types'
+import type { UnitPageAccessRule } from '@/features/permissions/unitAccessApi'
 
 type MockDb = {
   sites: MockSite[]
@@ -41,6 +42,7 @@ type MockDb = {
   permissions: Permission[]
   rolePermissions: RolePermissionLink[]
   auditLogs: AuditLog[]
+  accesPages: UnitPageAccessRule[]
 }
 
 function cloneSeed(): MockDb {
@@ -57,6 +59,7 @@ function cloneSeed(): MockDb {
     permissions: structuredClone(seedPermissions),
     rolePermissions: structuredClone(seedRolePermissions),
     auditLogs: structuredClone(seedAuditLogs),
+    accesPages: [],
   }
 }
 
@@ -76,6 +79,7 @@ export function resetMockDb() {
   mockDb.permissions.splice(0, mockDb.permissions.length, ...next.permissions)
   mockDb.rolePermissions.splice(0, mockDb.rolePermissions.length, ...next.rolePermissions)
   mockDb.auditLogs.splice(0, mockDb.auditLogs.length, ...next.auditLogs)
+  mockDb.accesPages.splice(0, mockDb.accesPages.length, ...next.accesPages)
   resetMockAccounts()
 }
 

@@ -371,7 +371,7 @@ export function FamillesPage() {
                         <tr key={famille.idFamille} className="border-b border-slate-100 last:border-0">
                           <td className="px-4 py-3 font-mono text-xs text-slate-600">{famille.code}</td>
                           <td className="px-4 py-3">
-                            {pastoralRole ? (
+                            {pastoralRole || isDge ? (
                               <span className="font-medium text-slate-900">{famille.nom}</span>
                             ) : (
                               <Link

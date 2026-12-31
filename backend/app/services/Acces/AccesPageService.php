@@ -33,6 +33,7 @@ class AccesPageService
         'familles',
         'familles-suivi',
         'familles-rapports',
+        'familles-disciples',
         'comptes',
         'sites',
         'roles',
@@ -55,6 +56,7 @@ class AccesPageService
         'familles',
         'familles-suivi',
         'familles-rapports',
+        'familles-disciples',
         'comptes',
         'sites',
         'roles',
@@ -154,6 +156,10 @@ class AccesPageService
 
         if ($this->aRolePastoral($user)) {
             return true;
+        }
+
+        if ($this->aRoleMembreDge($user)) {
+            return false;
         }
 
         $personneId = $user->personne?->id_personne;
@@ -364,6 +370,14 @@ class AccesPageService
         return $user->rolesMetier()
             ->where('role_metier.actif', true)
             ->whereIn('role_metier.code', ['PASTEUR', 'CONSEIL_PASTORAL'])
+            ->exists();
+    }
+
+    private function aRoleMembreDge(User $user): bool
+    {
+        return $user->rolesMetier()
+            ->where('role_metier.actif', true)
+            ->where('role_metier.code', 'MEMBRE_DGE')
             ->exists();
     }
 

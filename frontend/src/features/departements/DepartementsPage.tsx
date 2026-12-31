@@ -36,6 +36,10 @@ import {
   useUpdateDepartement,
 } from './hooks'
 import { roleDepartement } from './roles'
+import {
+  getConfigurationIntegration,
+  setConfigurationIntegration,
+} from './integration'
 import { toDepartementCreate, toDepartementUpdate, type DepartementFormValues } from './schema'
 import { TableLoading } from './loading'
 import { DgeRapportsPanel, DgeSuiviPanel } from './DgeSuiviPanel'
@@ -83,10 +87,11 @@ export function DepartementsPage() {
   const canUpdate = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) || pastoralCanManagePage
   const canDelete = useHasPermission(PERMISSIONS.DEPARTEMENTS_DELETE) || pastoralCanManagePage
   const { isScoped, ledDepartementIds } = useAccessScope()
+  const canConfigureIntegration = useHasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) && !isScoped
   const departementAffectationsQuery = usePersonneAffectations(user?.personne.idPersonne)
   const isDge = isMembreDge(user)
   const voitPilotage = canSeePilotageDge(user)
-  const canAssignSuperviseur = isDge || canUpdate
+  const canAssignSuperviseur = canSeePilotageDge(user)
   const canAssignChef = isDge || canUpdate
   const canReadComptes = useHasPermission(PERMISSIONS.COMPTES_READ)
   const canOpenCompte =
@@ -212,18 +217,42 @@ export function DepartementsPage() {
       setFormSiteError("Impossible d'enregistrer le département pour le moment.")
       return
     }
+    const applyIntegrationRoles = (departementId: string) => {
+      if (!canConfigureIntegration) return
+      const configuration = getConfigurationIntegration()
+      setConfigurationIntegration({
+        idDepartementIntegration: values.roleIntegration
+          ? departementId
+          : configuration.idDepartementIntegration === departementId
+            ? null
+            : configuration.idDepartementIntegration,
+        idDepartementGestionPersonnes: values.roleGestionPersonnes
+          ? departementId
+          : configuration.idDepartementGestionPersonnes === departementId
+            ? null
+            : configuration.idDepartementGestionPersonnes,
+      })
+    }
     if (editingDepartement) {
       updateMutation.mutate(
         {
           departementId: editingDepartement.idDepartement,
           payload: toDepartementUpdate(values, idSite),
         },
-        { onSuccess: () => setFormOpen(false) },
+        {
+          onSuccess: () => {
+            applyIntegrationRoles(editingDepartement.idDepartement)
+            setFormOpen(false)
+          },
+        },
       )
       return
     }
     createMutation.mutate(toDepartementCreate(values, idSite), {
-      onSuccess: () => setFormOpen(false),
+      onSuccess: (departement) => {
+        applyIntegrationRoles(departement.idDepartement)
+        setFormOpen(false)
+      },
     })
   }
 
@@ -478,7 +507,7 @@ export function DepartementsPage() {
                     <tr key={departement.idDepartement} className="border-b border-slate-100 last:border-0">
                       <td className="px-4 py-3 font-mono text-xs text-slate-600">{departement.code}</td>
                       <td className="px-4 py-3">
-                        {pastoralRole ? (
+                        {pastoralRole || isDge ? (
                           <span className="font-medium text-slate-900">{departement.nom}</span>
                         ) : (
                           <Link
@@ -612,6 +641,7 @@ export function DepartementsPage() {
         departement={editingDepartement}
         errorMessage={formError}
         isSubmitting={isSubmitting}
+        canConfigurerIntegration={canConfigureIntegration}
         onOpenChange={setFormOpen}
         onSubmit={handleFormSubmit}
       />

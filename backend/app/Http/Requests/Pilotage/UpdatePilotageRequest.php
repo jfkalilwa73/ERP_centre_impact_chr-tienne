@@ -24,6 +24,7 @@ class UpdatePilotageRequest extends FormRequest
             'risques' => ['sometimes', 'array'],
             'decisions' => ['sometimes', 'array'],
             'equipe' => ['sometimes', 'array'],
+            'integration' => ['sometimes', 'array'],
             'circulations' => ['sometimes', 'array'],
             'demandes' => ['sometimes', 'array'],
         ];

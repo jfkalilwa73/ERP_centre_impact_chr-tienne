@@ -1,4 +1,4 @@
-import type { Departement, DepartementCreate, DepartementPage, DepartementUpdate } from '@/types'
+import type { Departement, DepartementCreate, DepartementPage, DepartementUpdate, Personne, PersonnePage, PersonneStatut } from '@/types'
 import { PERMISSIONS } from '@/lib/permissions'
 import { canSeeAllUnits, leadsDepartement } from './access'
 import { mockDb } from './db'
@@ -27,6 +27,15 @@ function toDepartement(record: (typeof mockDb.departements)[number]): Departemen
 }
 
 function paginate(items: Departement[], page: number, limit: number): DepartementPage {
+  const total = items.length
+  const start = (page - 1) * limit
+  return {
+    data: items.slice(start, start + limit),
+    pagination: { page, limit, total },
+  }
+}
+
+function paginatePersonnes(items: Personne[], page: number, limit: number): PersonnePage {
   const total = items.length
   const start = (page - 1) * limit
   return {
@@ -123,6 +132,48 @@ export const departementHandlers = [
     if (!departement) return errorResponse(404, 'NOT_FOUND', 'Département introuvable.')
 
     return HttpResponse.json(toDepartement(departement), { status: 200 })
+  }),
+
+  http.get(apiUrl('departements/:departementId/personnes'), async ({ params, request }) => {
+    await delay(150)
+
+    const result = authenticate(request.headers.get('Authorization'))
+    if (!result.authenticated) return unauthenticated('GET /departements/:id/personnes', result.reason)
+
+    const autorise = [
+      PERMISSIONS.DEPARTEMENTS_READ,
+      PERMISSIONS.MEMBRES_READ,
+      PERMISSIONS.EQUIPES_READ,
+      PERMISSIONS.EQUIPES_MANAGE,
+      PERMISSIONS.DEPARTEMENTS_UPDATE,
+    ].some((permission) => requirePermission(result.account, permission))
+    if (!autorise) return forbidden()
+
+    const perimetreOk =
+      canSeeAllUnits(result.account) ||
+      leadsDepartement(result.account, String(params.departementId))
+    if (!perimetreOk) return forbidden()
+
+    const departement = mockDb.departements.find(
+      (candidate) => candidate.idDepartement === params.departementId,
+    )
+    if (!departement) return errorResponse(404, 'NOT_FOUND', 'Département introuvable.')
+
+    const url = new URL(request.url)
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1)
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 20) || 20))
+    const q = url.searchParams.get('q')?.trim().toLowerCase()
+    const statut = url.searchParams.get('statut') as PersonneStatut | null
+
+    const filtered = mockDb.personnes.filter((personne) => {
+      if (statut && personne.statut !== statut) return false
+      if (!q) return true
+      return [personne.nom, personne.prenom, personne.postnom, personne.telephone]
+        .filter(Boolean)
+        .some((value) => value!.toLowerCase().includes(q))
+    })
+
+    return HttpResponse.json(paginatePersonnes(filtered, page, limit), { status: 200 })
   }),
 
   http.patch(apiUrl('departements/:departementId'), async ({ params, request }) => {

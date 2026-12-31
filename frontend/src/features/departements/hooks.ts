@@ -13,9 +13,12 @@ import {
   deleteDepartement,
   getDepartement,
   listDepartements,
+  listPersonnesACompleter,
+  listPersonnesDepartement,
   updateDepartement,
   type ListDepartementsParams,
 } from './api'
+import type { ListPersonnesParams } from '@/features/personnes/api'
 
 export const departementKeys = {
   all: ['departements'] as const,
@@ -35,6 +38,26 @@ export function useDepartement(departementId: string | undefined, enabled = true
   return useQuery({
     queryKey: departementKeys.detail(departementId ?? ''),
     queryFn: () => getDepartement(departementId!),
+    enabled: Boolean(departementId) && enabled,
+  })
+}
+
+export function usePersonnesDepartement(
+  departementId: string | undefined,
+  params: ListPersonnesParams = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...departementKeys.detail(departementId ?? ''), 'personnes', params],
+    queryFn: () => listPersonnesDepartement(departementId!, params),
+    enabled: Boolean(departementId) && enabled,
+  })
+}
+
+export function usePersonnesACompleter(departementId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...departementKeys.detail(departementId ?? ''), 'personnes-a-completer'],
+    queryFn: () => listPersonnesACompleter(departementId!),
     enabled: Boolean(departementId) && enabled,
   })
 }

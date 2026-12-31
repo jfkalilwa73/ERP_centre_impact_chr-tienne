@@ -3,10 +3,9 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown, Heart, Layers, UsersRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/cn'
-import { canSeeAllUnits, canSeePilotageDge, hasEffectivePermission, isPastoralRole } from '@/features/auth/orgRoles'
+import { canSeeAllUnits, canSeePilotageDge, hasEffectivePermission, isMembreDge, isPastoralRole, isSupervisionDisciple } from '@/features/auth/orgRoles'
 import { applicationPageFromPath, useApplicationPageAccess } from '@/features/auth/applicationPageAccess'
 import { PERMISSIONS } from '@/lib/permissions'
-import { ROLE_CODES } from '@/lib/roleCodes'
 import type { ApplicationPageId } from '@/features/auth/unitPageAccess'
 import { useCurrentUser, useSessionProfil } from '@/stores/authStore'
 import { useAccessScope } from '@/features/auth/accessScope'
@@ -180,7 +179,7 @@ function DepartementsNav({
     hasPermission(PERMISSIONS.DEPARTEMENTS_UPDATE) ||
     hasPermission(PERMISSIONS.DEPARTEMENTS_CREATE)
   const canSeeCatalog =
-    !pastoralRole && hasPermission(PERMISSIONS.DEPARTEMENTS_READ) && canAccessList
+    !pastoralRole && !isMembreDge(user) && hasPermission(PERMISSIONS.DEPARTEMENTS_READ) && canAccessList
   const affectationsQuery = usePersonneAffectations(user?.personne.idPersonne)
   const ledIds = useMemo(
     () =>
@@ -321,9 +320,10 @@ function FamillesNav({
   const canManageAll =
     hasPermission(PERMISSIONS.FAMILLES_UPDATE) ||
     hasPermission(PERMISSIONS.FAMILLES_CREATE)
+  const canManageCatalog = canSeeAllUnits(user) || hasPermission(PERMISSIONS.FAMILLES_CREATE)
   const canSeeCatalog =
-    !pastoralRole && hasPermission(PERMISSIONS.FAMILLES_READ) &&
-    (canSeeAllUnits(user) || canManageAll)
+    !pastoralRole && !isMembreDge(user) && hasPermission(PERMISSIONS.FAMILLES_READ) &&
+    canManageCatalog
   const affectationsQuery = usePersonneFamilles(user?.personne.idPersonne)
   const ledIds = useMemo(
     () =>
@@ -351,12 +351,23 @@ function FamillesNav({
     ? famillesQuery.isLoading
     : affectationsQuery.isLoading || ledFamilleQueries.some((query) => query.isLoading)
   const canAccessFamilyList =
-    canAccessList && (pastoralRole || canSeeAllUnits(user) || canManageAll || ledIds.size > 0)
+    canAccessList && (pastoralRole || canSeeAllUnits(user) || hasPermission(PERMISSIONS.FAMILLES_CREATE))
   const canOpenDgePage =
     canSeePilotageDge(user) && (canAccessSuivi || canAccessReports)
   const canOpenPage =
     canAccessFamilyList || canOpenDgePage || familleLinks.length > 0
   if (!canOpenPage) return null
+
+  // Un responsable de famille (hors gestion du catalogue) ne voit que ses familles.
+  if (!canAccessFamilyList && !canOpenDgePage && familleLinks.length > 0) {
+    return (
+      <>
+        {familleLinks.map((item) => (
+          <NavItemLink key={item.to} item={item} onNavigate={onNavigate} collapsed={collapsed} />
+        ))}
+      </>
+    )
+  }
 
   const parentTarget = canAccessFamilyList
     ? '/familles'
@@ -437,11 +448,13 @@ function FamillesDisciplesNav({
   collapsed,
   open,
   onToggle,
+  canAccessPage,
 }: {
   onNavigate?: () => void
   collapsed?: boolean
   open: boolean
   onToggle: (id: string) => void
+  canAccessPage: boolean
 }) {
   const user = useCurrentUser()
   const userPermissions = user?.permissions ?? []
@@ -453,17 +466,9 @@ function FamillesDisciplesNav({
   const canManageAll =
     hasPermission(PERMISSIONS.DISCIPLES_UPDATE) ||
     hasPermission(PERMISSIONS.DISCIPLES_CREATE)
-  const peutLireDisciplines = hasPermission(PERMISSIONS.DISCIPLES_READ)
-  const rolesSupervisionDisciple: string[] = [
-    ROLE_CODES.PASTEUR,
-    ROLE_CODES.CONSEIL_PASTORAL,
-    ROLE_CODES.ADMIN_FONCTIONNEL,
-    ROLE_CODES.MEMBRE_DGE,
-  ]
-  const estSupervisionDisciple = user?.roles.some((role) =>
-    rolesSupervisionDisciple.includes(role.code),
-  ) ?? false
-  const canSeeCatalog = !pastoralRole && peutLireDisciplines && canManageAll
+  const peutLireDisciplines = hasPermission(PERMISSIONS.DISCIPLES_READ) && canAccessPage
+  const estSupervisionDisciple = isSupervisionDisciple(user)
+  const canSeeCatalog = !pastoralRole && !isMembreDge(user) && peutLireDisciplines && canManageAll
 
   // Récupérer la famille dont l'utilisateur est responsable
   const responsableFamilleQuery = useQuery({
@@ -525,7 +530,9 @@ function FamillesDisciplesNav({
     ? allFamiliesQuery.isLoading
     : responsableFamilleQuery.isLoading
 
-  const canOpenPage = hasPermission(PERMISSIONS.DISCIPLES_READ) || familleLinks.length > 0
+  // Sans pilotage ni famille responsable, disciples.read seul (ex. fiche personne) n'ouvre pas le module.
+  const canOpenPage =
+    canAccessPage && (canSeeCatalog || estSupervisionDisciple || familleLinks.length > 0)
   if (!canOpenPage) return null
 
   // Un responsable de famille (hors rôles de supervision) ne voit que ses familles.
@@ -695,6 +702,7 @@ export function SidebarNav({ onNavigate, collapsed = false }: SidebarNavProps) {
               collapsed={collapsed}
               open={openGroupId === entry.id}
               onToggle={toggleGroup}
+              canAccessPage={applicationPageAccess.canView('familles-disciples')}
             />
           )
         }

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Acces\PermissionController;
 use App\Http\Controllers\Api\V1\Acces\RoleController;
 use App\Http\Controllers\Api\V1\Acces\VerifierDroitController;
 use App\Http\Controllers\Api\V1\Audit\AuditLogController;
+use App\Http\Controllers\Api\V1\Auth\MfaController;
 use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\Famille\AffectationFamilleController;
 use App\Http\Controllers\Api\V1\Famille\AffectationFamilleDiscipleController;
@@ -41,9 +42,9 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'compte.actif'])->group(function () {
         Route::post('/auth/logout', [SessionController::class, 'logout']);
         Route::get('/auth/me', [SessionController::class, 'me']);
-        Route::post('/auth/mfa/preparer', [\App\Http\Controllers\Api\V1\Auth\MfaController::class, 'preparer'])
+        Route::post('/auth/mfa/preparer', [MfaController::class, 'preparer'])
             ->middleware('throttle:mfa');
-        Route::post('/auth/mfa/confirmer', [\App\Http\Controllers\Api\V1\Auth\MfaController::class, 'confirmer'])
+        Route::post('/auth/mfa/confirmer', [MfaController::class, 'confirmer'])
             ->middleware('throttle:mfa');
 
         Route::get('/personnes', [PersonneController::class, 'index'])->middleware(['permission:membres.read', 'page:personnes,unite']);
@@ -101,7 +102,9 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/departements', [DepartementController::class, 'index'])->middleware(['permission:departements.read,membres.read,familles.read,disciples.read,comptes.read,roles.read,roles.manage,audit.read,systeme.manage', 'page:departements,departements-suivi,departements-rapports']);
         Route::get('/departements/{departementId}', [DepartementController::class, 'show']);
-        Route::patch('/departements/{departementId}', [DepartementController::class, 'update'])->middleware('permission:departements.update');
+        Route::get('/departements/{departementId}/personnes', [DepartementController::class, 'personnes'])->middleware('permission:departements.read,membres.read,equipes.read,equipes.manage,departements.update,familles.read,comptes.read,roles.read,roles.manage,audit.read,systeme.manage');
+        Route::get('/departements/{departementId}/personnes-a-completer', [DepartementController::class, 'personnesACompleter'])->middleware('permission:departements.read,membres.read,equipes.read,equipes.manage,departements.update,familles.read,comptes.read,roles.read,roles.manage,audit.read,systeme.manage');
+        Route::patch('/departements/{departementId}', [DepartementController::class, 'update'])->middleware(['permission:departements.update', 'page:departements']);
         Route::delete('/departements/{departementId}', [DepartementController::class, 'destroy'])->middleware('permission:departements.delete');
         Route::post('/departements', [DepartementController::class, 'store'])->middleware(['permission:departements.create', 'page:departements']);
 
@@ -112,9 +115,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/familles-impact', [FamilleImpactController::class, 'index'])->middleware(['permission:familles.read', 'page:familles,familles-suivi,familles-rapports']);
         Route::post('/familles-impact', [FamilleImpactController::class, 'store'])->middleware(['permission:familles.create', 'page:familles']);
         Route::get('/familles-impact/{familleId}', [FamilleImpactController::class, 'show'])->middleware('permission:familles.read');
-        Route::patch('/familles-impact/{familleId}', [FamilleImpactController::class, 'update'])->middleware('permission:familles.update');
-        Route::delete('/familles-impact/{familleId}', [FamilleImpactController::class, 'destroy'])->middleware('permission:familles.delete');
-        Route::get('/personnes/{personneId}/familles-impact', [AffectationFamilleController::class, 'index'])->middleware('permission:familles.read');
+        Route::get('/familles-impact/{familleId}/personnes', [FamilleImpactController::class, 'personnes'])->middleware('permission:equipes.read,equipes.manage,familles.read,familles.create,familles.update,familles.delete,membres.read,comptes.read,roles.read,roles.manage,audit.read,systeme.manage');
+        Route::patch('/familles-impact/{familleId}', [FamilleImpactController::class, 'update'])->middleware(['permission:familles.update', 'page:familles']);
+        Route::delete('/familles-impact/{familleId}', [FamilleImpactController::class, 'destroy'])->middleware(['permission:familles.delete', 'page:familles']);
+        Route::get('/personnes/{personneId}/familles-impact', [AffectationFamilleController::class, 'index'])->middleware('permission:departements.read,membres.read,familles.read,comptes.read,roles.read,roles.manage,audit.read,systeme.manage');
         Route::post('/personnes/{personneId}/familles-impact', [AffectationFamilleController::class, 'store'])->middleware('permission:familles.update');
         Route::delete('/personnes/{personneId}/familles-impact/{familleId}', [AffectationFamilleController::class, 'destroy'])->middleware('permission:familles.update');
         Route::get('/personnes/{personneId}/familles-disciples', [AffectationFamilleDiscipleController::class, 'index'])->middleware('permission:disciples.read');
@@ -148,22 +152,25 @@ Route::prefix('v1')->group(function () {
         Route::get('/familles-impact/{familleId}/presences', [PresenceFamilleController::class, 'index'])->middleware('permission:familles.read');
         Route::put('/familles-impact/{familleId}/presences', [PresenceFamilleController::class, 'store'])->middleware('permission:familles.update');
 
-        Route::get('/familles-disciples', [FamilleDiscipleController::class, 'index'])->middleware('permission:disciples.read');
-        Route::post('/familles-disciples', [FamilleDiscipleController::class, 'store'])->middleware('permission:disciples.create');
-        Route::get('/familles-disciples/programmations', [ProgrammationFamilleDiscipleController::class, 'index'])->middleware('permission:disciples.read');
-        Route::put('/familles-disciples/programmations/{semaineDebut}', [ProgrammationFamilleDiscipleController::class, 'update'])->middleware('permission:disciples.update');
-        Route::get('/familles-disciples/{familleDiscipleId}/checklist-culte', [ChecklistPreparationCulteController::class, 'show'])->middleware('permission:disciples.read');
-        Route::put('/familles-disciples/{familleDiscipleId}/checklist-culte', [ChecklistPreparationCulteController::class, 'update'])->middleware('permission:disciples.update');
-        Route::get('/familles-disciples/{familleDiscipleId}/presences', [PresenceFamilleDiscipleController::class, 'show'])->middleware('permission:disciples.read');
-        Route::put('/familles-disciples/{familleDiscipleId}/presences', [PresenceFamilleDiscipleController::class, 'update'])->middleware('permission:disciples.update');
-        Route::get('/familles-disciples/{familleDiscipleId}/rapports', [PresenceFamilleDiscipleController::class, 'rapports'])->middleware('permission:disciples.read');
-        Route::get('/familles-disciples/{familleDiscipleId}/rapports/{reunionId}', [PresenceFamilleDiscipleController::class, 'rapport'])->middleware('permission:disciples.read');
-        Route::get('/familles-disciples/{familleDiscipleId}/candidats', [FamilleDiscipleController::class, 'candidats'])->middleware('permission:disciples.update');
-        Route::get('/familles-disciples/{familleDiscipleId}', [FamilleDiscipleController::class, 'show'])->middleware('permission:disciples.read');
-        Route::patch('/familles-disciples/{familleDiscipleId}', [FamilleDiscipleController::class, 'update'])->middleware('permission:disciples.update');
-        Route::post('/familles-disciples/{familleDiscipleId}/membres', [FamilleDiscipleController::class, 'storeMembre'])->middleware('permission:disciples.update');
-        Route::patch('/familles-disciples/{familleDiscipleId}/membres/{compositionId}', [FamilleDiscipleController::class, 'updateMembre'])->middleware('permission:disciples.update');
-        Route::delete('/familles-disciples/{familleDiscipleId}/membres/{compositionId}', [FamilleDiscipleController::class, 'destroyMembre'])->middleware('permission:disciples.update');
+        Route::middleware('page:familles-disciples')->group(function () {
+            Route::get('/familles-disciples', [FamilleDiscipleController::class, 'index'])->middleware('permission:disciples.read,disciples.accueillir');
+            Route::post('/familles-disciples', [FamilleDiscipleController::class, 'store'])->middleware('permission:disciples.create');
+            Route::get('/familles-disciples/programmations', [ProgrammationFamilleDiscipleController::class, 'index'])->middleware('permission:disciples.read');
+            Route::put('/familles-disciples/programmations/{semaineDebut}', [ProgrammationFamilleDiscipleController::class, 'update'])->middleware('permission:disciples.update');
+            Route::get('/familles-disciples/{familleDiscipleId}/checklist-culte', [ChecklistPreparationCulteController::class, 'show'])->middleware('permission:disciples.read');
+            Route::put('/familles-disciples/{familleDiscipleId}/checklist-culte', [ChecklistPreparationCulteController::class, 'update'])->middleware('permission:disciples.update');
+            Route::get('/familles-disciples/{familleDiscipleId}/presences', [PresenceFamilleDiscipleController::class, 'show'])->middleware('permission:disciples.read');
+            Route::put('/familles-disciples/{familleDiscipleId}/presences', [PresenceFamilleDiscipleController::class, 'update'])->middleware('permission:disciples.update');
+            Route::get('/familles-disciples/{familleDiscipleId}/rapports', [PresenceFamilleDiscipleController::class, 'rapports'])->middleware('permission:disciples.read');
+            Route::get('/familles-disciples/{familleDiscipleId}/rapports/{reunionId}', [PresenceFamilleDiscipleController::class, 'rapport'])->middleware('permission:disciples.read');
+            Route::get('/familles-disciples/{familleDiscipleId}/candidats', [FamilleDiscipleController::class, 'candidats'])->middleware('permission:disciples.update,disciples.accueillir,disciples.rattacher');
+            Route::get('/familles-disciples/{familleDiscipleId}', [FamilleDiscipleController::class, 'show'])->middleware('permission:disciples.read');
+            Route::patch('/familles-disciples/{familleDiscipleId}', [FamilleDiscipleController::class, 'update'])->middleware('permission:disciples.update');
+            Route::delete('/familles-disciples/{familleDiscipleId}', [FamilleDiscipleController::class, 'destroy'])->middleware('permission:disciples.update');
+            Route::post('/familles-disciples/{familleDiscipleId}/membres', [FamilleDiscipleController::class, 'storeMembre'])->middleware('permission:disciples.update,disciples.accueillir,disciples.rattacher');
+            Route::patch('/familles-disciples/{familleDiscipleId}/membres/{compositionId}', [FamilleDiscipleController::class, 'updateMembre'])->middleware('permission:disciples.update');
+            Route::delete('/familles-disciples/{familleDiscipleId}/membres/{compositionId}', [FamilleDiscipleController::class, 'destroyMembre'])->middleware('permission:disciples.update');
+        });
         Route::get('/personnes/{personneId}/famille-disciple', [FamilleDiscipleController::class, 'showPourPersonne'])->middleware('permission:disciples.read');
         Route::get('/personnes/{personneId}/famille-disciple-responsable', [FamilleDiscipleController::class, 'showPourResponsable'])->middleware('permission:disciples.read');
     });

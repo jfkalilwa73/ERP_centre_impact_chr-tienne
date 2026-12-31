@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { getActivitesVersion, subscribeActivites } from '@/features/departements/activites'
 import { getBudgetVersion, subscribeBudget } from '@/features/departements/budget'
 import { syncAlertes } from './alertes'
+import { reappliquerEtatNotifications } from './etatSync'
 import {
   getCirculationsVersion,
   subscribeCirculations,
@@ -16,9 +17,13 @@ export function useSyncAlertes() {
   const budgetVersion = useSyncExternalStore(subscribeBudget, getBudgetVersion, getBudgetVersion)
   useEffect(() => {
     syncAlertes()
+    reappliquerEtatNotifications()
   }, [activitesVersion, budgetVersion])
   useEffect(() => {
-    const intervalle = window.setInterval(syncAlertes, 5_000)
+    const intervalle = window.setInterval(() => {
+      syncAlertes()
+      reappliquerEtatNotifications()
+    }, 5_000)
     return () => window.clearInterval(intervalle)
   }, [])
 }

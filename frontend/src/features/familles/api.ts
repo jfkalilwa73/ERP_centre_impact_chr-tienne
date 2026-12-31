@@ -1,5 +1,11 @@
 import { api } from '@/lib/apiClient'
-import type { FamilleImpact, FamilleImpactCreate, FamilleImpactPage, FamilleImpactUpdate } from '@/types'
+import type {
+  FamilleImpact,
+  FamilleImpactCreate,
+  FamilleImpactPage,
+  FamilleImpactUpdate,
+  PersonnePage,
+} from '@/types'
 
 export type ListFamillesParams = {
   page?: number
@@ -9,6 +15,14 @@ export type ListFamillesParams = {
 
 export async function listFamilles(params: ListFamillesParams = {}): Promise<FamilleImpactPage> {
   const { data } = await api.get<FamilleImpactPage>('/familles-impact', { params })
+  return data
+}
+
+export async function listFamillePersonnes(
+  familleId: string,
+  params: ListFamillesParams = {},
+): Promise<PersonnePage> {
+  const { data } = await api.get<PersonnePage>(`/familles-impact/${familleId}/personnes`, { params })
   return data
 }
 

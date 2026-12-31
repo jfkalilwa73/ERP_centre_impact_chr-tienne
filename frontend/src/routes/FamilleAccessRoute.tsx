@@ -1,6 +1,6 @@
 import { Outlet, useParams } from 'react-router-dom'
 import { ChargementCentre } from '@/components/ui/Chargement'
-import { canSeeAllUnits, isPastoralRole } from '@/features/auth/orgRoles'
+import { canSeeAllUnits, isMembreDge, isPastoralRole } from '@/features/auth/orgRoles'
 import { canAccessFamilleUnitAsLeader } from '@/features/familles/roles'
 import { usePersonneFamilles } from '@/features/personnes/hooks'
 import { PERMISSIONS } from '@/lib/permissions'
@@ -17,7 +17,7 @@ export function FamilleAccessRoute() {
   const canView = canSeeAllUnits(user) || canUpdate || canCreate
   const affectationsQuery = usePersonneFamilles(user?.personne.idPersonne)
 
-  if (pastoralRole) return <ForbiddenPage />
+  if (pastoralRole || isMembreDge(user)) return <ForbiddenPage />
 
   if (!canView && affectationsQuery.isLoading) {
     return <ChargementCentre label="Vérification de l'accès…" page />

@@ -111,7 +111,7 @@ class PerimetreAccesService
             ->get(['fonction']);
 
         foreach ($affectations as $affectation) {
-            if ($this->estFonctionLeadership($affectation->fonction)) {
+            if ($this->estFonctionDepartementAutorisee($affectation->fonction)) {
                 return true;
             }
         }
@@ -119,20 +119,20 @@ class PerimetreAccesService
         return false;
     }
 
-    /** Chef / Adjoint : accès à la fiche individuelle. Superviseur = non. */
-    private function estFonctionLeadership(?string $fonction): bool
+    /** Chef / Adjoint / Superviseur : accès à la fiche individuelle du département affecté. */
+    private function estFonctionDepartementAutorisee(?string $fonction): bool
     {
         $valeur = mb_strtolower(trim((string) $fonction));
         if ($valeur === '') {
-            return false;
-        }
-        if (str_contains($valeur, 'superviseur')) {
             return false;
         }
         if ($valeur === 'chef' || str_contains($valeur, 'chef de')) {
             return true;
         }
         if (str_contains($valeur, 'adjoint')) {
+            return true;
+        }
+        if (str_contains($valeur, 'superviseur')) {
             return true;
         }
 
@@ -144,6 +144,15 @@ class PerimetreAccesService
         return $user->rolesMetier()
             ->where('role_metier.actif', true)
             ->whereIn('role_metier.code', ['PASTEUR', 'CONSEIL_PASTORAL'])
+            ->exists();
+    }
+
+    /** DGE, admin et pastorale : désignent les superviseurs de département. */
+    public function aRoleSupervision(User $user): bool
+    {
+        return $user->rolesMetier()
+            ->where('role_metier.actif', true)
+            ->whereIn('role_metier.code', ['PASTEUR', 'CONSEIL_PASTORAL', 'ADMIN_FONCTIONNEL', 'MEMBRE_DGE'])
             ->exists();
     }
 

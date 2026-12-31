@@ -29,7 +29,7 @@ import type { AffectationFamille, Personne } from '@/types'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { usePersonnes, usePersonnesFamilles } from '@/features/personnes/hooks'
 import { evolutionFamille } from './evolution'
-import { useAssignPersonneFamille, useFamille, useUnassignPersonneFamille } from './hooks'
+import { useAssignPersonneFamille, useFamille, useFamillePersonnes, useUnassignPersonneFamille } from './hooks'
 import { isLeadershipRole, roleFamille, ROLES_EQUIPE_FAMILLE, type RoleFamille } from './roles'
 import { PilotageSyncGate } from '@/features/pilotage/PilotageSyncGate'
 import { usePilotageSyncStatus } from '@/features/pilotage/status'
@@ -58,11 +58,19 @@ export function FamilleDetailPage() {
   const pilotageStatus = usePilotageSyncStatus()
   const pageAccess = useUnitPageAccess('famille', familleId, user?.personne.idPersonne)
   const canManageFamilles = useHasPermission(PERMISSIONS.FAMILLES_UPDATE)
+  const canReadMembres = useHasPermission(PERMISSIONS.MEMBRES_READ)
 
   const familleQuery = useFamille(familleId)
   const feuilleQuery = useFeuillePresence(familleId)
-  const personnesQuery = usePersonnes({ page: 1, limit: 100 })
-  const personnes = personnesQuery.data?.data ?? []
+  const personnesQuery = usePersonnes({ page: 1, limit: 100 }, canReadMembres)
+  const personnesUniteQuery = useFamillePersonnes(familleId, !canReadMembres)
+  const personnes = useMemo(
+    () =>
+      canReadMembres
+        ? (personnesQuery.data?.data ?? [])
+        : (personnesUniteQuery.data?.data ?? []),
+    [canReadMembres, personnesQuery.data, personnesUniteQuery.data],
+  )
   const rapportDestinationsQuery = useDepartements(
     { page: 1, limit: 100 },
     !isScoped && permissions.includes(PERMISSIONS.DEPARTEMENTS_READ) && permissions.includes(PERMISSIONS.RAPPORTS_CREATE),
@@ -102,10 +110,10 @@ export function FamilleDetailPage() {
       affectation.idPersonne === user?.personne.idPersonne && isLeadershipRole(affectation.fonction),
   )
   const canAssign = leadsHere || (canManageFamilles && !isScoped)
-  const canWritePresence =
-    useHasPermission(PERMISSIONS.ACTIVITES_CREATE) ||
-    useHasPermission(PERMISSIONS.ACTIVITES_UPDATE) ||
-    leadsHere
+  const canManageEquipe = useHasPermission(PERMISSIONS.EQUIPES_MANAGE) || leadsHere
+  const canCreateActivites = useHasPermission(PERMISSIONS.ACTIVITES_CREATE)
+  const canUpdateActivites = useHasPermission(PERMISSIONS.ACTIVITES_UPDATE)
+  const canWritePresence = canCreateActivites || canUpdateActivites || leadsHere
   const visibleTabs = TABS.filter((item) =>
     pageAccess.canView(item.id, !('permission' in item) || permissions.includes(item.permission)),
   )
@@ -175,6 +183,18 @@ export function FamilleDetailPage() {
     void applyRole(selectedPersonneId, roleDraft)
   }
 
+  if (pageAccess.isLoading) {
+    return <DepartementLoading label="Vérification des accès de la famille…" />
+  }
+
+  if (pageAccess.error) {
+    return (
+      <Alert variant="error" title="Impossible de vérifier les accès de la famille">
+        {pageAccess.error instanceof Error ? pageAccess.error.message : 'Rechargez la page ou contactez un administrateur.'}
+      </Alert>
+    )
+  }
+
   if (!activeTab) return <ForbiddenPage />
 
   if (familleQuery.isLoading) {
@@ -191,18 +211,6 @@ export function FamilleDetailPage() {
         )}
         <DepartementLoading label="Chargement de la famille…" />
       </div>
-    )
-  }
-
-  if (pageAccess.isLoading) {
-    return <DepartementLoading label="Vérification des accès de la famille…" />
-  }
-
-  if (pageAccess.error) {
-    return (
-      <Alert variant="error" title="Impossible de vérifier les accès de la famille">
-        {pageAccess.error instanceof Error ? pageAccess.error.message : 'Rechargez la page ou contactez un administrateur.'}
-      </Alert>
     )
   }
 
@@ -363,8 +371,10 @@ export function FamilleDetailPage() {
 
       {activeTab === 'membres' && familleId && (
         <EquipePanel
+          departementId={famille.idFamille}
           membres={membres}
           canAssign={canAssign}
+          canManage={canManageEquipe}
           isScoped={isScoped}
           busy={busy}
           unassigningId={

@@ -12,6 +12,7 @@ import {
   createFamille,
   deleteFamille,
   getFamille,
+  listFamillePersonnes,
   listFamilles,
   updateFamille,
   type ListFamillesParams,
@@ -28,6 +29,14 @@ export function useFamilles(params: ListFamillesParams, enabled = true) {
     queryKey: familleKeys.list(params),
     queryFn: () => listFamilles(params),
     enabled,
+  })
+}
+
+export function useFamillePersonnes(familleId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...familleKeys.detail(familleId ?? ''), 'personnes'],
+    queryFn: () => listFamillePersonnes(familleId!, { page: 1, limit: 100 }),
+    enabled: Boolean(familleId) && enabled,
   })
 }
 

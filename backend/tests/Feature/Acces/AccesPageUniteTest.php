@@ -4,7 +4,9 @@ namespace Tests\Feature\Acces;
 
 use App\Models\AccesPageUnite;
 use App\Models\AffecterDepartement;
+use App\Models\AppartenirFamille;
 use App\Models\Departement;
+use App\Models\FamilleImpact;
 use App\Models\PermissionMetier;
 use App\Models\Personne;
 use App\Models\RoleMetier;
@@ -154,6 +156,67 @@ class AccesPageUniteTest extends TestCase
         $this->getJson('/api/v1/membres')->assertForbidden();
     }
 
+    public function test_la_page_departements_permet_de_modifier_le_departement(): void
+    {
+        $user = $this->compteAvec(['departements.read', 'departements.update']);
+        $personne = Personne::query()->create([
+            'id_personne' => (string) Str::uuid(),
+            'nom' => 'Luzolo',
+            'prenom' => 'Grâce',
+            'statut' => 'actif',
+            'user_id' => $user->id,
+        ]);
+        $departement = $this->departement();
+        AffecterDepartement::query()->create([
+            'id_personne' => $personne->id_personne,
+            'id_departement' => $departement->id_departement,
+            'fonction' => 'Chef',
+            'actif' => true,
+        ]);
+        $this->enregistrerRegle($personne->id_personne, $departement->id_departement, ['departements'], true);
+
+        $this->seConnecter($user);
+
+        $this->getJson('/api/v1/departements')->assertOk();
+        $this->patchJson("/api/v1/departements/{$departement->id_departement}", [
+            'nom' => 'Accueil renommé',
+        ])->assertOk()
+            ->assertJsonPath('nom', 'Accueil renommé');
+    }
+
+    public function test_la_page_familles_permet_de_modifier_la_famille(): void
+    {
+        $user = $this->compteAvec(['familles.read', 'familles.update']);
+        $personne = Personne::query()->create([
+            'id_personne' => (string) Str::uuid(),
+            'nom' => 'Mbala',
+            'prenom' => 'Esther',
+            'statut' => 'actif',
+            'user_id' => $user->id,
+        ]);
+        $famille = FamilleImpact::query()->create([
+            'id_famille' => (string) Str::uuid(),
+            'code' => 'FAM-PAGE',
+            'nom' => 'Famille pages',
+            'actif' => true,
+        ]);
+        AppartenirFamille::query()->create([
+            'id_personne' => $personne->id_personne,
+            'id_famille' => $famille->id_famille,
+            'fonction' => 'Responsable',
+            'actif' => true,
+        ]);
+        $this->enregistrerRegle($personne->id_personne, $famille->id_famille, ['familles'], true, 'famille');
+
+        $this->seConnecter($user);
+
+        $this->getJson('/api/v1/familles-impact')->assertOk();
+        $this->patchJson("/api/v1/familles-impact/{$famille->id_famille}", [
+            'nom' => 'Famille renommée',
+        ])->assertOk()
+            ->assertJsonPath('nom', 'Famille renommée');
+    }
+
     public function test_le_pilotage_masque_les_onglets_fermes(): void
     {
         $large = $this->compteAvec(['roles.manage']);
@@ -227,10 +290,10 @@ class AccesPageUniteTest extends TestCase
             ->assertJsonPath('data', []);
     }
 
-    private function enregistrerRegle(string $personneId, string $uniteId, array $pages, bool $pagesApplication): void
+    private function enregistrerRegle(string $personneId, string $uniteId, array $pages, bool $pagesApplication, string $typeUnite = 'departement'): void
     {
         $regle = AccesPageUnite::query()->firstOrNew([
-            'type_unite' => 'departement',
+            'type_unite' => $typeUnite,
             'id_unite' => $uniteId,
             'id_personne' => $personneId,
         ]);

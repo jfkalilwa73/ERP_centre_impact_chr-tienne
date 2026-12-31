@@ -12,13 +12,15 @@ class SuiviCulteDiscipleService
 {
     private const TYPES_CULTE = ['dimanche', 'mercredi', 'vendredi'];
 
+    public function __construct(private FamilleDiscipleService $familles) {}
+
     /** @return array{typeCulte: string, dateCulte: string, dateDimancheSuivant: string, membres: array<int, array<string, mixed>>, modeSimulation: bool} */
     public function suivi(string $familleId, string $typeCulte, string $dateCulte): array
     {
         $this->validerTypeCulte($typeCulte);
 
         $compositions = CompositionFamilleDisciple::query()
-            ->with('membre.personne')
+            ->with(['membre.personne', 'personne'])
             ->where('id_famille_disciple', $familleId)
             ->where('actif', true)
             ->get();
@@ -33,7 +35,7 @@ class SuiviCulteDiscipleService
 
         $membres = $compositions
             ->map(function (CompositionFamilleDisciple $composition) use ($presences) {
-                $personne = $composition->membre?->personne;
+                $personne = $composition->personne ?? $composition->membre?->personne;
                 if (! $personne) {
                     return null;
                 }
@@ -88,14 +90,14 @@ class SuiviCulteDiscipleService
         $reunion = ReunionFamilleDisciple::query()
             ->where('id_famille_disciple', $familleId)
             ->whereIn('type_culte', self::TYPES_CULTE)
-            ->with(['presences.composition.membre.personne', 'creePar:id,name'])
+            ->with(['presences.composition.membre.personne', 'presences.composition.personne', 'creePar:id,name'])
             ->find($reunionId);
 
         abort_if(! $reunion, 404, 'Rapport de suivi introuvable.');
 
         $membres = $reunion->presences
             ->map(function (PresenceFamilleDisciple $presence) {
-                $personne = $presence->composition?->membre?->personne;
+                $personne = $presence->composition?->personne ?? $presence->composition?->membre?->personne;
                 if (! $personne) {
                     return null;
                 }
@@ -155,11 +157,10 @@ class SuiviCulteDiscipleService
         $reunion = $this->reunion($payload['typeCulte'], $payload['dateCulte'], $familleId, true, $userId);
 
         $compositions = CompositionFamilleDisciple::query()
-            ->with('membre')
             ->where('id_famille_disciple', $familleId)
             ->where('actif', true)
             ->get()
-            ->keyBy(fn (CompositionFamilleDisciple $composition) => $composition->membre?->id_personne);
+            ->keyBy('id_personne');
 
         foreach ($payload['membres'] as $ligne) {
             $composition = $compositions->get($ligne['idPersonne']);
@@ -196,6 +197,11 @@ class SuiviCulteDiscipleService
 
             if (array_key_exists('nouveauVenu', $ligne)) {
                 $composition->nouveau_venu = (bool) $ligne['nouveauVenu'];
+
+                if (! $composition->nouveau_venu) {
+                    $this->familles->promouvoirEnMembre($composition);
+                }
+
                 $composition->save();
             }
         }

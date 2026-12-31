@@ -255,6 +255,7 @@ class FamilleDiscipleSuiviPersistenceTest extends TestCase
             'id_composition' => (string) Str::uuid(),
             'id_famille_disciple' => $famille->id_famille_disciple,
             'id_membre' => $membre->id_membre,
+            'id_personne' => $personne->id_personne,
             'departement_origine_id' => $departement->id_departement,
             'date_debut' => now(),
             'actif' => true,

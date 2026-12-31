@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Api\V1\Organisation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organisation\StoreDepartementRequest;
 use App\Http\Requests\Organisation\UpdateDepartementRequest;
+use App\Http\Resources\Identite\PersonneResource;
 use App\Http\Resources\Organisation\DepartementResource;
-use App\Services\Organisation\DepartementService;
-use Illuminate\Http\JsonResponse;
+use App\Models\Membre;
 use App\Services\Acces\AccesPageService;
 use App\Services\Acces\PerimetreAccesService;
+use App\Services\Identite\PersonneService;
+use App\Services\Organisation\DepartementService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
@@ -18,6 +21,7 @@ class DepartementController extends Controller
 {
     public function __construct(
         private DepartementService $departements,
+        private PersonneService $personnes,
         private PerimetreAccesService $perimetre,
         private AccesPageService $accesPages,
     ) {}
@@ -49,6 +53,68 @@ class DepartementController extends Controller
                 'total' => $resultat->total(),
             ],
         ]);
+    }
+
+    public function personnes(Request $request, string $departementId): JsonResponse
+    {
+        $this->departements->trouver($departementId);
+        $user = $request->user();
+
+        if ($user && ! $this->perimetre->peutVoirDepartement($user, $departementId) && ! $this->perimetre->estAccesLarge($user)) {
+            abort(403, 'Ce département est hors de votre périmètre.');
+        }
+
+        $this->accesPages->exigerPageUnite($user, 'departement', $departementId, 'membres');
+
+        $page = max(1, (int) $request->query('page', 1));
+        $limit = min(100, max(1, (int) $request->query('limit', 20)));
+
+        $resultat = $this->personnes->lister(
+            $page,
+            $limit,
+            $request->query('q'),
+            $request->query('statut'),
+        );
+
+        return response()->json([
+            'data' => PersonneResource::collection($resultat->items())->resolve(),
+            'pagination' => [
+                'page' => $resultat->currentPage(),
+                'limit' => $resultat->perPage(),
+                'total' => $resultat->total(),
+            ],
+        ]);
+    }
+
+    public function personnesACompleter(Request $request, string $departementId): JsonResponse
+    {
+        $this->departements->trouver($departementId);
+        $user = $request->user();
+
+        if ($user && ! $this->perimetre->peutVoirDepartement($user, $departementId) && ! $this->perimetre->estAccesLarge($user)) {
+            abort(403, 'Ce département est hors de votre périmètre.');
+        }
+
+        $this->accesPages->exigerPageUnite($user, 'departement', $departementId, 'membres');
+
+        $fiches = Membre::query()
+            ->with('personne')
+            ->where('statut_membre', 'en_attente')
+            ->orderByDesc('date_integration')
+            ->limit(100)
+            ->get()
+            ->map(fn (Membre $membre) => [
+                'idPersonne' => $membre->personne?->id_personne,
+                'prenom' => $membre->personne?->prenom,
+                'nom' => $membre->personne?->nom,
+                'telephone' => $membre->personne?->telephone,
+                'numeroMembre' => $membre->numero_membre,
+                'dateIntegration' => $membre->date_integration?->toDateString(),
+            ])
+            ->filter(fn (array $fiche) => $fiche['idPersonne'] !== null)
+            ->values();
+
+        return response()->json(['data' => $fiches]);
     }
 
     #[OA\Post(
@@ -107,8 +173,8 @@ class DepartementController extends Controller
         if (! $this->perimetre->peutVoirDepartement($request->user(), $departementId) && ! $this->perimetre->estAccesLarge($request->user())) {
             abort(403, 'Vous n’avez pas accès à ce département.');
         }
-        $this->accesPages->exigerUneDesPagesUnite($request->user(), 'departement', $departementId, AccesPageService::PAGES_UNITE);
         $departement = $this->departements->modifier($this->departements->trouver($departementId), $request->validated());
+
         return response()->json((new DepartementResource($departement))->resolve());
     }
 
@@ -118,6 +184,7 @@ class DepartementController extends Controller
             abort(403, 'Vous n’avez pas accès à ce département.');
         }
         $this->departements->supprimer($this->departements->trouver($departementId));
+
         return response()->noContent();
     }
 }
