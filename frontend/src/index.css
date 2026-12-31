@@ -736,3 +736,14 @@ html[data-theme='dark'] .planning-week-selected {
 html[data-theme='dark'] .planning-family-name {
   color: #d9c1f0;
 }
+
+/* iOS Safari zoome automatiquement des qu'un champ de saisie a une police
+   inferieure a 16px. On force 16px sur mobile pour eviter ce zoom ;
+   sur desktop, les classes utilitaires (ex. text-sm) restent appliquees. */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
