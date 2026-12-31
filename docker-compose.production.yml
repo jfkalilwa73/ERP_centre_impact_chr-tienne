@@ -160,7 +160,8 @@ services:
 
 volumes:
   erp_centre_impact_chr-tienne_postgres_data:
-    name: erp_centre_impact_chr-tienne_postgres_data
+    # v2 : volume recree pour re-initialiser postgres avec les bons credentials
+    name: erp_centre_impact_chr-tienne_postgres_data_v2
   erp_centre_impact_chr-tienne_redis_data:
     name: erp_centre_impact_chr-tienne_redis_data
   erp_centre_impact_chr-tienne_minio_data:
