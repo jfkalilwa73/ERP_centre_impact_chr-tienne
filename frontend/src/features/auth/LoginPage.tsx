@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff, Lock, Mail, ShieldCheck, Smartphone } from 'lucide-react'
 import { GerbeMotif } from '@/components/brand/GerbeMotif'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -42,11 +42,15 @@ export function LoginPage() {
   const [codeTotp, setCodeTotp] = useState('')
   const [retryCountdown, setRetryCountdown] = useState(0)
   const [accountNotice] = useState(readLoginNotice)
+  const [apkDisponible, setApkDisponible] = useState(false)
   const navigate = useNavigate()
   const loginMutation = useLogin()
 
   useEffect(() => {
     clearLoginNotice()
+    fetch('/app.apk', { method: 'HEAD' })
+      .then((reponse) => setApkDisponible(reponse.ok))
+      .catch(() => setApkDisponible(false))
   }, [])
 
   useEffect(() => {
@@ -257,6 +261,17 @@ export function LoginPage() {
               Accès réservé au personnel autorisé. En cas de difficulté de connexion, contactez
               l'administrateur.
             </p>
+
+            {apkDisponible && (
+              <a
+                href="/app.apk"
+                download
+                className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <Smartphone className="size-4" aria-hidden="true" />
+                Installer l'application Android
+              </a>
+            )}
           </div>
 
           <Verset className="relative mt-6 text-center lg:hidden" />
