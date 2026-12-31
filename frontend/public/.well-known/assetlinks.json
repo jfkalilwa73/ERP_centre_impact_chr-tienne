@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.chromium.webapk.ad938e6b0fda3f65c_v2",
+      "sha256_cert_fingerprints": [
+        "DB:72:EB:AE:FC:F7:0C:3D:80:42:28:F1:0B:EC:79:BC:20:5B:A8:DC:02:B2:AB:A3:10:34:96:0C:37:23:A4:C5"
+      ]
+    }
+  }
+]
