@@ -22,9 +22,17 @@ const root = createRoot(document.getElementById('root')!)
 
 function Demarrage({ erreur }: { erreur?: string }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-center text-white">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-[#130025] px-6 text-center text-white">
+      <img
+        src="/logo-icc-blanc.png"
+        alt="Impact Centre Chrétien"
+        className="w-56 max-w-[70vw] opacity-90"
+      />
+      {!erreur && (
+        <div className="size-9 animate-spin rounded-full border-[3px] border-white/20 border-t-white" />
+      )}
       <div role={erreur ? 'alert' : 'status'} className="max-w-xl">
-        <p className="text-lg font-semibold">
+        <p className="text-sm text-white/70">
           {erreur ? 'Impossible de charger l’application.' : 'Démarrage de l’application…'}
         </p>
         {erreur && <pre className="mt-3 whitespace-pre-wrap break-words text-left text-sm text-white/70">{erreur}</pre>}
