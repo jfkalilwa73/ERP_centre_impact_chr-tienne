@@ -99,6 +99,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       APP_DEBUG: ${APP_DEBUG:-false}
+      APP_NAME: ${APP_NAME:-ERP_Eglise}
       APP_URL: ${APP_URL:-http://localhost}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
@@ -129,6 +130,7 @@ services:
       AWS_ENDPOINT: http://minio:9000
       SESSION_ENCRYPT: "true"
       SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
+      SESSION_DOMAIN: ${SESSION_DOMAIN:-}
       SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-}
     depends_on:
       - postgres
