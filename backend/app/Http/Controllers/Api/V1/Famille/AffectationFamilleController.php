@@ -74,6 +74,7 @@ class AffectationFamilleController extends Controller
         ]);
 
         $this->affectations->cloturer($personneId, $familleId);
+
         return response()->noContent();
     }
 }
