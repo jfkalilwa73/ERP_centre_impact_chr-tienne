@@ -7,6 +7,7 @@ use App\Http\Requests\Identite\StoreAffectationFamilleRequest;
 use App\Http\Resources\Famille\AffectationFamilleResource;
 use App\Services\Acces\AccesPageService;
 use App\Services\Acces\PerimetreAccesService;
+use App\Services\Audit\AuditLogService;
 use App\Services\Famille\AffectationFamilleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class AffectationFamilleController extends Controller
         private AffectationFamilleService $affectations,
         private PerimetreAccesService $perimetre,
         private AccesPageService $accesPages,
+        private AuditLogService $audits,
     ) {}
 
     public function index(Request $request, string $personneId): JsonResponse
@@ -37,6 +39,20 @@ class AffectationFamilleController extends Controller
         }
         $this->accesPages->exigerPageUnite($request->user(), 'famille', $familleId, 'membres');
         $affectation = $this->affectations->affecter($personneId, $donnees);
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'AFFECTATION_FAMILLE',
+            'entite_type' => 'personne',
+            'id_entite' => $personneId,
+            'nouvelles_valeurs' => [
+                'idFamille' => $affectation->id_famille ?? $affectation->id_famille_impact ?? null,
+                'fonction' => $affectation->fonction ?? null,
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->json((new AffectationFamilleResource($affectation))->resolve(), Response::HTTP_CREATED);
     }
 
@@ -46,7 +62,19 @@ class AffectationFamilleController extends Controller
             abort(403, 'Cette famille est hors de votre périmètre.');
         }
         $this->accesPages->exigerPageUnite($request->user(), 'famille', $familleId, 'membres');
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'AFFECTATION_FAMILLE_CLOTUREE',
+            'entite_type' => 'personne',
+            'id_entite' => $personneId,
+            'anciennes_valeurs' => ['idFamille' => $familleId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         $this->affectations->cloturer($personneId, $familleId);
+
         return response()->noContent();
     }
 }

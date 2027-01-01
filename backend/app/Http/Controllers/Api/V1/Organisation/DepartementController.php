@@ -10,6 +10,7 @@ use App\Http\Resources\Organisation\DepartementResource;
 use App\Models\Membre;
 use App\Services\Acces\AccesPageService;
 use App\Services\Acces\PerimetreAccesService;
+use App\Services\Audit\AuditLogService;
 use App\Services\Identite\PersonneService;
 use App\Services\Organisation\DepartementService;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,7 @@ class DepartementController extends Controller
         private PersonneService $personnes,
         private PerimetreAccesService $perimetre,
         private AccesPageService $accesPages,
+        private AuditLogService $audits,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -148,6 +150,16 @@ class DepartementController extends Controller
     {
         $departement = $this->departements->creer($request->validated());
 
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'DEPARTEMENT_CREATED',
+            'entite_type' => 'departement',
+            'id_entite' => (string) $departement->id_departement,
+            'nouvelles_valeurs' => ['nom' => $departement->nom, 'code' => $departement->code, 'idSite' => $departement->id_site],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->json(
             (new DepartementResource($departement))->resolve(),
             Response::HTTP_CREATED
@@ -173,7 +185,20 @@ class DepartementController extends Controller
         if (! $this->perimetre->peutVoirDepartement($request->user(), $departementId) && ! $this->perimetre->estAccesLarge($request->user())) {
             abort(403, 'Vous n’avez pas accès à ce département.');
         }
-        $departement = $this->departements->modifier($this->departements->trouver($departementId), $request->validated());
+        $departement = $this->departements->trouver($departementId);
+        $anciennesValeurs = $departement->only(['nom', 'code', 'actif']);
+        $departement = $this->departements->modifier($departement, $request->validated());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'DEPARTEMENT_UPDATED',
+            'entite_type' => 'departement',
+            'id_entite' => (string) $departement->id_departement,
+            'anciennes_valeurs' => $anciennesValeurs,
+            'nouvelles_valeurs' => $departement->only(['nom', 'code', 'actif']),
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new DepartementResource($departement))->resolve());
     }
@@ -183,7 +208,19 @@ class DepartementController extends Controller
         if (! $this->perimetre->estAccesLarge($request->user())) {
             abort(403, 'Vous n’avez pas accès à ce département.');
         }
-        $this->departements->supprimer($this->departements->trouver($departementId));
+        $departement = $this->departements->trouver($departementId);
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'DEPARTEMENT_DELETED',
+            'entite_type' => 'departement',
+            'id_entite' => (string) $departement->id_departement,
+            'anciennes_valeurs' => ['nom' => $departement->nom, 'code' => $departement->code],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        $this->departements->supprimer($departement);
 
         return response()->noContent();
     }

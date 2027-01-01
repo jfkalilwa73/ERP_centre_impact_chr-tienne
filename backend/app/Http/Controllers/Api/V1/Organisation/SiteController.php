@@ -6,17 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Organisation\StoreSiteRequest;
 use App\Http\Requests\Organisation\UpdateSiteRequest;
 use App\Http\Resources\Organisation\SiteResource;
+use App\Services\Audit\AuditLogService;
 use App\Services\Organisation\SiteService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
 
 class SiteController extends Controller
 {
     public function __construct(
-        private SiteService $sites
+        private SiteService $sites,
+        private AuditLogService $audits,
     ) {}
+
     public function index(Request $request): JsonResponse
     {
         $page = max(1, (int) $request->query('page', 1));
@@ -70,6 +73,16 @@ class SiteController extends Controller
     {
         $site = $this->sites->creer($request->validated());
 
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'SITE_CREATED',
+            'entite_type' => 'site',
+            'id_entite' => (string) $site->id_site,
+            'nouvelles_valeurs' => ['nom' => $site->nom, 'code' => $site->code],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->json(
             (new SiteResource($site))->resolve(),
             Response::HTTP_CREATED
@@ -83,13 +96,40 @@ class SiteController extends Controller
 
     public function update(UpdateSiteRequest $request, string $siteId): JsonResponse
     {
-        $site = $this->sites->modifier($this->sites->trouver($siteId), $request->validated());
+        $site = $this->sites->trouver($siteId);
+        $anciennesValeurs = $site->only(['nom', 'code', 'actif']);
+        $site = $this->sites->modifier($site, $request->validated());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'SITE_UPDATED',
+            'entite_type' => 'site',
+            'id_entite' => (string) $site->id_site,
+            'anciennes_valeurs' => $anciennesValeurs,
+            'nouvelles_valeurs' => $site->only(['nom', 'code', 'actif']),
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->json((new SiteResource($site))->resolve());
     }
 
-    public function destroy(string $siteId): Response
+    public function destroy(Request $request, string $siteId): Response
     {
-        $this->sites->supprimer($this->sites->trouver($siteId));
+        $site = $this->sites->trouver($siteId);
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'SITE_DELETED',
+            'entite_type' => 'site',
+            'id_entite' => (string) $site->id_site,
+            'anciennes_valeurs' => ['nom' => $site->nom, 'code' => $site->code],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        $this->sites->supprimer($site);
+
         return response()->noContent();
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Identite;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Identite\StorePersonnePhotoRequest;
 use App\Http\Resources\Identite\PersonneResource;
+use App\Services\Audit\AuditLogService;
 use App\Services\Identite\PersonneService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +16,7 @@ class PersonnePhotoController extends Controller
 {
     public function __construct(
         private PersonneService $personnes,
+        private AuditLogService $audits,
     ) {}
 
     public function store(StorePersonnePhotoRequest $request, string $personneId): JsonResponse
@@ -31,6 +33,16 @@ class PersonnePhotoController extends Controller
         $ancienPath = $personne->photo_url;
         $personne->photo_url = $path;
         $personne->save();
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PHOTO_PROFIL_MAJ',
+            'entite_type' => 'personne',
+            'id_entite' => (string) $personne->id_personne,
+            'nouvelles_valeurs' => ['photo_path' => $path],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         if (is_string($ancienPath) && str_starts_with($ancienPath, $prefix) && $ancienPath !== $path) {
             if (! $disk->delete($ancienPath)) {

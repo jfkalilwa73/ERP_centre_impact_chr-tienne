@@ -9,6 +9,7 @@ use App\Http\Requests\Famille\UpdateCompositionFamilleDiscipleRequest;
 use App\Http\Requests\Famille\UpdateFamilleDiscipleRequest;
 use App\Http\Resources\Famille\CompositionFamilleDiscipleResource;
 use App\Http\Resources\Famille\FamilleDiscipleResource;
+use App\Services\Audit\AuditLogService;
 use App\Services\Famille\FamilleDiscipleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,10 @@ use Illuminate\Http\Response;
 
 class FamilleDiscipleController extends Controller
 {
-    public function __construct(private FamilleDiscipleService $familles) {}
+    public function __construct(
+        private FamilleDiscipleService $familles,
+        private AuditLogService $audits,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -38,6 +42,16 @@ class FamilleDiscipleController extends Controller
     public function store(StoreFamilleDiscipleRequest $request): JsonResponse
     {
         $famille = $this->familles->creer($request->validated());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'FAMILLE_DISCIPLE_CREATED',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => (string) $famille->id_famille_disciple,
+            'nouvelles_valeurs' => ['nom' => $famille->nom, 'statut' => $famille->statut],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new FamilleDiscipleResource($famille))->resolve(), Response::HTTP_CREATED);
     }
@@ -84,6 +98,19 @@ class FamilleDiscipleController extends Controller
         $this->familles->assertAcces($familleDiscipleId, $request->user());
         $composition = $this->familles->admettre($familleDiscipleId, $request->validated(), $request->user());
 
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'COMPOSITION_FAMILLE_DISCIPLE_AJOUTEE',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => $familleDiscipleId,
+            'nouvelles_valeurs' => [
+                'idComposition' => $composition->id_composition,
+                'idPersonne' => $composition->id_personne ?? $composition->id_membre ?? null,
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->json(
             (new CompositionFamilleDiscipleResource($composition))->resolve(),
             Response::HTTP_CREATED
@@ -102,12 +129,33 @@ class FamilleDiscipleController extends Controller
             $request->validated(),
         );
 
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'COMPOSITION_FAMILLE_DISCIPLE_MODIFIEE',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => $familleDiscipleId,
+            'nouvelles_valeurs' => ['idComposition' => $compositionId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->json((new CompositionFamilleDiscipleResource($composition))->resolve());
     }
 
     public function destroyMembre(Request $request, string $familleDiscipleId, string $compositionId): Response
     {
         $this->familles->assertAcces($familleDiscipleId, $request->user());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'COMPOSITION_FAMILLE_DISCIPLE_RETISEE',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => $familleDiscipleId,
+            'anciennes_valeurs' => ['idComposition' => $compositionId],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         $this->familles->retirerComposition($familleDiscipleId, $compositionId);
 
         return response()->noContent();
@@ -135,13 +183,37 @@ class FamilleDiscipleController extends Controller
     public function update(UpdateFamilleDiscipleRequest $request, string $familleDiscipleId): JsonResponse
     {
         $this->familles->assertAcces($familleDiscipleId, $request->user());
+        $familleAvant = $this->familles->trouver($familleDiscipleId);
         $famille = $this->familles->modifier($familleDiscipleId, $request->validated(), $request->user());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'FAMILLE_DISCIPLE_UPDATED',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => $familleDiscipleId,
+            'anciennes_valeurs' => ['nom' => $familleAvant->nom, 'statut' => $familleAvant->statut],
+            'nouvelles_valeurs' => ['nom' => $famille->nom, 'statut' => $famille->statut],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new FamilleDiscipleResource($famille))->resolve());
     }
 
     public function destroy(Request $request, string $familleDiscipleId): Response
     {
+        $famille = $this->familles->trouver($familleDiscipleId);
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'FAMILLE_DISCIPLE_DELETED',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => $familleDiscipleId,
+            'anciennes_valeurs' => ['nom' => $famille->nom, 'statut' => $famille->statut],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         $this->familles->supprimer($familleDiscipleId, $request->user());
 
         return response()->noContent();

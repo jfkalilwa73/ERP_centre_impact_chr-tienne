@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Famille;
 
 use App\Http\Controllers\Controller;
+use App\Services\Audit\AuditLogService;
 use App\Services\Famille\FamilleDiscipleService;
 use App\Services\Famille\SuiviCulteDiscipleService;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,7 @@ class PresenceFamilleDiscipleController extends Controller
     public function __construct(
         private SuiviCulteDiscipleService $suivi,
         private FamilleDiscipleService $familles,
+        private AuditLogService $audits,
     ) {}
 
     public function show(Request $request, string $familleDiscipleId): JsonResponse
@@ -61,8 +63,22 @@ class PresenceFamilleDiscipleController extends Controller
             'membres.*.nouveauVenu' => ['sometimes', 'boolean'],
         ]);
 
-        return response()->json(
-            $this->suivi->enregistrer($familleDiscipleId, $validated, $request->user()->id)
-        );
+        $resultat = $this->suivi->enregistrer($familleDiscipleId, $validated, $request->user()->id);
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()->id,
+            'action' => 'PRESENCES_FAMILLE_DISCIPLE_ENREGISTREES',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => $familleDiscipleId,
+            'nouvelles_valeurs' => [
+                'typeCulte' => $validated['typeCulte'],
+                'dateCulte' => $validated['dateCulte'],
+                'nbMembres' => count($validated['membres']),
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        return response()->json($resultat);
     }
 }

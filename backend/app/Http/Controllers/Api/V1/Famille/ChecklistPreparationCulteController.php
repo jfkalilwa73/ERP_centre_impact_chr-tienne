@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Famille;
 
 use App\Http\Controllers\Controller;
+use App\Services\Audit\AuditLogService;
 use App\Services\Famille\FamilleDiscipleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,7 +12,10 @@ use Illuminate\Support\Facades\Validator;
 
 class ChecklistPreparationCulteController extends Controller
 {
-    public function __construct(private FamilleDiscipleService $familles) {}
+    public function __construct(
+        private FamilleDiscipleService $familles,
+        private AuditLogService $audits,
+    ) {}
 
     public function show(Request $request, string $familleDiscipleId): JsonResponse
     {
@@ -77,6 +81,19 @@ class ChecklistPreparationCulteController extends Controller
                 ['pret', 'commentaire', 'modifie_par', 'date_modification'],
             );
         }
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'CHECKLIST_PREPARATION_CULTE_MAJ',
+            'entite_type' => 'famille_disciple',
+            'id_entite' => $familleDiscipleId,
+            'nouvelles_valeurs' => [
+                'dateCulte' => $validated['dateCulte'],
+                'nombreDepartements' => count($validated['departements']),
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json($this->chargerChecklist($familleDiscipleId, $validated['dateCulte']));
     }
