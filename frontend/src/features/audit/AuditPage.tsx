@@ -220,7 +220,15 @@ export function AuditPage() {
 
       {logs.length > 0 && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <p className="text-xs text-slate-500 sm:hidden">
+            Faites glisser le tableau horizontalement pour voir toutes les colonnes.
+          </p>
+          <div
+            className="overflow-x-auto overscroll-x-contain rounded-xl border border-slate-200 bg-white"
+            role="region"
+            aria-label="Liste des traces d'audit, défilement horizontal possible"
+            tabIndex={0}
+          >
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
                 <tr>
