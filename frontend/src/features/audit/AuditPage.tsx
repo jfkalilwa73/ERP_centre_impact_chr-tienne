@@ -1,22 +1,24 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Search } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
 import { ChargementCentre } from '@/components/ui/Chargement'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { useAuditLogs } from './hooks'
-import { entiteTypeLabels, labelAction, labelEntiteType } from './labels'
+import { actionLabels, entiteTypeLabels, labelAction, labelEntiteType } from './labels'
 
 const PAGE_SIZE = 20
-const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const ACTION_OPTIONS = Object.entries(actionLabels).sort((a, b) =>
+  a[1].localeCompare(b[1], 'fr'),
+)
 
 type AuditFilters = {
   action: string
   entiteType: string
-  compteId: string
-  entiteId: string
+  compteEmail: string
   depuis: string
   jusqua: string
 }
@@ -24,8 +26,7 @@ type AuditFilters = {
 const EMPTY_FILTERS: AuditFilters = {
   action: '',
   entiteType: '',
-  compteId: '',
-  entiteId: '',
+  compteEmail: '',
   depuis: '',
   jusqua: '',
 }
@@ -48,8 +49,7 @@ export function AuditPage() {
       limit: PAGE_SIZE,
       action: activeFilters.action || undefined,
       entiteType: activeFilters.entiteType || undefined,
-      compteId: activeFilters.compteId || undefined,
-      entiteId: activeFilters.entiteId || undefined,
+      compteEmail: activeFilters.compteEmail || undefined,
       depuis: activeFilters.depuis || undefined,
       jusqua: activeFilters.jusqua ? `${activeFilters.jusqua} 23:59:59.999999` : undefined,
     }),
@@ -66,16 +66,15 @@ export function AuditPage() {
     const filters = {
       ...draftFilters,
       action: draftFilters.action.trim(),
-      compteId: draftFilters.compteId.trim(),
-      entiteId: draftFilters.entiteId.trim(),
+      compteEmail: draftFilters.compteEmail.trim(),
     }
 
     if (filters.depuis && filters.jusqua && filters.jusqua < filters.depuis) {
       setFilterError("La date de fin doit être égale ou postérieure à la date de début.")
       return
     }
-    if (filters.entiteId && !UUID_PATTERN.test(filters.entiteId)) {
-      setFilterError("L’identifiant d’entité doit être un UUID valide.")
+    if (filters.compteEmail && !EMAIL_PATTERN.test(filters.compteEmail)) {
+      setFilterError("L'adresse e-mail du compte est invalide.")
       return
     }
 
@@ -109,22 +108,20 @@ export function AuditPage() {
             <label htmlFor="audit-action" className="mb-1 block text-sm font-medium text-slate-700">
               Action
             </label>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-slate-400"
-                aria-hidden="true"
-              />
-              <Input
-                id="audit-action"
-                value={draftFilters.action}
-                onChange={(event) =>
-                  setDraftFilters((current) => ({ ...current, action: event.target.value }))
-                }
-                placeholder="Ex. SITE_CREATED"
-                maxLength={50}
-                className="pl-9"
-              />
-            </div>
+            <Select
+              id="audit-action"
+              value={draftFilters.action}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, action: event.target.value }))
+              }
+            >
+              <option value="">Toutes les actions</option>
+              {ACTION_OPTIONS.map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </Select>
           </div>
           <div>
             <label htmlFor="audit-entity-type" className="mb-1 block text-sm font-medium text-slate-700">
@@ -146,31 +143,18 @@ export function AuditPage() {
             </Select>
           </div>
           <div>
-            <label htmlFor="audit-account-id" className="mb-1 block text-sm font-medium text-slate-700">
-              Identifiant du compte
+            <label htmlFor="audit-account-email" className="mb-1 block text-sm font-medium text-slate-700">
+              Compte (e-mail)
             </label>
             <Input
-              id="audit-account-id"
-              value={draftFilters.compteId}
+              id="audit-account-email"
+              type="email"
+              value={draftFilters.compteEmail}
               onChange={(event) =>
-                setDraftFilters((current) => ({ ...current, compteId: event.target.value }))
+                setDraftFilters((current) => ({ ...current, compteEmail: event.target.value }))
               }
-              placeholder="ID du compte"
-              maxLength={40}
-            />
-          </div>
-          <div>
-            <label htmlFor="audit-entity-id" className="mb-1 block text-sm font-medium text-slate-700">
-              Identifiant de l’entité
-            </label>
-            <Input
-              id="audit-entity-id"
-              value={draftFilters.entiteId}
-              onChange={(event) =>
-                setDraftFilters((current) => ({ ...current, entiteId: event.target.value }))
-              }
-              placeholder="UUID de l’entité"
-              maxLength={36}
+              placeholder="ex. paul@eglise.org"
+              maxLength={255}
             />
           </div>
           <div>
@@ -236,20 +220,22 @@ export function AuditPage() {
 
       {logs.length > 0 && (
         <>
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <table className="w-full text-left text-sm">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 font-medium">Date</th>
                   <th className="px-4 py-3 font-medium">Action</th>
-                  <th className="hidden px-4 py-3 font-medium sm:table-cell">Entité</th>
-                  <th className="hidden px-4 py-3 font-medium lg:table-cell">IP</th>
+                  <th className="px-4 py-3 font-medium">Entité</th>
+                  <th className="px-4 py-3 font-medium">IP</th>
                 </tr>
               </thead>
               <tbody>
                 {logs.map((log) => (
                   <tr key={log.idAudit} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-3 text-slate-600">{formatDateTime(log.dateAction)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-slate-600">
+                      {formatDateTime(log.dateAction)}
+                    </td>
                     <td className="px-4 py-3">
                       <Link
                         to={`/audit/${log.idAudit}`}
@@ -257,13 +243,14 @@ export function AuditPage() {
                       >
                         {labelAction(log.action)}
                       </Link>
-                      <p className="mt-0.5 font-mono text-xs text-slate-400">{log.action}</p>
+                      {log.libelleCompte && (
+                        <p className="text-xs text-slate-500">par {log.libelleCompte}</p>
+                      )}
                     </td>
-                    <td className="hidden px-4 py-3 text-slate-600 sm:table-cell">
-                      <p>{labelEntiteType(log.entiteType)}</p>
-                      <p className="font-mono text-xs text-slate-400">{log.idEntite.slice(0, 8)}</p>
+                    <td className="px-4 py-3 text-slate-600">
+                      {log.libelleEntite ?? labelEntiteType(log.entiteType)}
                     </td>
-                    <td className="hidden px-4 py-3 font-mono text-xs text-slate-500 lg:table-cell">
+                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap text-slate-500">
                       {log.adresseIp ?? '—'}
                     </td>
                   </tr>

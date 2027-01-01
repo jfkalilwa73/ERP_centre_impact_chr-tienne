@@ -4,9 +4,8 @@ import type { AuditLog, AuditLogPage } from '@/types'
 export type ListAuditLogsParams = {
   page?: number
   limit?: number
-  compteId?: string
+  compteEmail?: string
   entiteType?: string
-  entiteId?: string
   action?: string
   depuis?: string
   jusqua?: string

@@ -1073,12 +1073,16 @@ export interface components {
             readonly idAudit: string;
             /** Format: uuid */
             idCompte?: string;
+            /** @description Nom lisible du compte auteur de l'action */
+            libelleCompte?: string | null;
             /** @example PERSONNE_CREATED */
             action: string;
             /** @example personne */
             entiteType: string;
             /** Format: uuid */
             idEntite: string;
+            /** @description Nom lisible de l'entité (ex. « Jean MBAYI », « Membre 042 — Marie KABEYA ») */
+            libelleEntite?: string | null;
             anciennesValeurs?: Record<string, never>;
             nouvellesValeurs?: Record<string, never>;
             /** @example 192.0.2.10 */

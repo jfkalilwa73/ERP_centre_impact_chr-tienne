@@ -109,6 +109,19 @@ class AffectationDepartementController extends Controller
         $this->exigerDesignationSuperviseur($request, $affectation?->fonction);
         $this->affectations->cloturer($personneId, $departementId);
 
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'AFFECTATION_DEPARTEMENT_CLOTUREE',
+            'entite_type' => 'personne',
+            'id_entite' => $personneId,
+            'anciennes_valeurs' => [
+                'idDepartement' => $departementId,
+                'fonction' => $affectation?->fonction,
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return response()->noContent();
     }
 
