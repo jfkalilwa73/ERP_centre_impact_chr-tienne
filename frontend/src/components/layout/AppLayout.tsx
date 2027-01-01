@@ -47,7 +47,9 @@ function SidebarShell({ children, collapsed = false }: { children: ReactNode; co
 
 export function AppLayout() {
   const [isNavOpen, setIsNavOpen] = useState(false)
-  const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    localStorage.getItem('icc-theme') === 'dark' ? 'dark' : 'light',
+  )
   const user = useCurrentUser()
   const profil = useSessionProfil()
   const logoutMutation = useLogout()
@@ -73,6 +75,7 @@ export function AppLayout() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
+    localStorage.setItem('icc-theme', theme)
   }, [theme])
 
   const toggleTheme = () => setTheme((current) => (current === 'light' ? 'dark' : 'light'))
