@@ -114,6 +114,7 @@ const authHandlers = [
 ]
 
 export const handlers = [
+  http.head('/app.apk', () => new HttpResponse(null, { status: 404 })),
   ...authHandlers,
   ...siteHandlers,
   ...departementHandlers,

@@ -75,16 +75,22 @@ export function AuditDetailPage() {
             <dd className="mt-1 text-sm text-slate-900">{formatDateTime(log.dateAction)}</dd>
           </div>
           <div>
-            <dt className="text-xs tracking-wide text-slate-500 uppercase">Type d'entité</dt>
-            <dd className="mt-1 text-sm text-slate-900">{labelEntiteType(log.entiteType)}</dd>
+            <dt className="text-xs tracking-wide text-slate-500 uppercase">Entité concernée</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {log.libelleEntite ?? labelEntiteType(log.entiteType)}
+              <span className="block font-mono text-xs text-slate-400">
+                {labelEntiteType(log.entiteType)} · {log.idEntite}
+              </span>
+            </dd>
           </div>
           <div>
-            <dt className="text-xs tracking-wide text-slate-500 uppercase">Identifiant d'entité</dt>
-            <dd className="mt-1 font-mono text-xs text-slate-700">{log.idEntite}</dd>
-          </div>
-          <div>
-            <dt className="text-xs tracking-wide text-slate-500 uppercase">Compte</dt>
-            <dd className="mt-1 font-mono text-xs text-slate-700">{log.idCompte ?? '—'}</dd>
+            <dt className="text-xs tracking-wide text-slate-500 uppercase">Auteur de l'action</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {log.libelleCompte ?? '—'}
+              {log.idCompte && (
+                <span className="block font-mono text-xs text-slate-400">compte {log.idCompte}</span>
+              )}
+            </dd>
           </div>
           <div>
             <dt className="text-xs tracking-wide text-slate-500 uppercase">Adresse IP</dt>

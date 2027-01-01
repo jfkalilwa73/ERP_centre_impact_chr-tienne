@@ -51,7 +51,8 @@ export function LoginPage() {
     // Dans la version installee (PWA standalone), le bouton de
     // telechargement n'a pas de sens : l'utilisateur est deja dans l'app.
     const estStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(display-mode: standalone)').matches) ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true
     if (estStandalone) return
     fetch('/app.apk', { method: 'HEAD' })

@@ -32,6 +32,7 @@ class AuditLogController extends Controller
             'action' => ['sometimes', 'string', 'max:50'],
             'entiteType' => ['sometimes', 'string', 'max:50'],
             'compteId' => ['sometimes', 'string', 'max:40'],
+            'compteEmail' => ['sometimes', 'string', 'max:255'],
             'entiteId' => ['sometimes', 'uuid'],
             'depuis' => ['sometimes', 'date'],
             'jusqua' => ['sometimes', 'date', 'after_or_equal:depuis'],
@@ -48,6 +49,7 @@ class AuditLogController extends Controller
             $filters['entiteId'] ?? null,
             $filters['depuis'] ?? null,
             $filters['jusqua'] ?? null,
+            $filters['compteEmail'] ?? null,
         );
 
         return response()->json([
@@ -63,6 +65,7 @@ class AuditLogController extends Controller
     public function show(string $auditId): JsonResponse
     {
         $audit = $this->audits->trouver($auditId);
+
         return response()->json((new AuditLogResource($audit))->resolve());
     }
 }

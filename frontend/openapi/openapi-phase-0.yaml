@@ -688,9 +688,17 @@ components:
       properties:
         idAudit: { type: string, format: uuid, readOnly: true }
         idCompte: { type: string, format: uuid }
+        libelleCompte:
+          type: string
+          nullable: true
+          description: Nom lisible du compte auteur de l'action
         action: { type: string, example: PERSONNE_CREATED }
         entiteType: { type: string, example: personne }
         idEntite: { type: string, format: uuid }
+        libelleEntite:
+          type: string
+          nullable: true
+          description: Nom lisible de l'entité (ex. « Jean MBAYI », « Membre 042 — Marie KABEYA »)
         anciennesValeurs: { type: object }
         nouvellesValeurs: { type: object }
         adresseIp: { type: string, example: 192.0.2.10 }
