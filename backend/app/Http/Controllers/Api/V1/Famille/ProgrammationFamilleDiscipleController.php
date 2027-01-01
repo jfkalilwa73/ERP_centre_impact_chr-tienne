@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Famille;
 use App\Http\Controllers\Controller;
 use App\Models\FamilleDisciple;
 use App\Models\ProgrammationFamilleDisciple;
+use App\Services\Audit\AuditLogService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Validator;
 
 class ProgrammationFamilleDiscipleController extends Controller
 {
+    public function __construct(private AuditLogService $audits) {}
+
     public function index(Request $request): JsonResponse
     {
         $this->exigerAcces($request, 'disciples.read');
@@ -62,6 +65,15 @@ class ProgrammationFamilleDiscipleController extends Controller
         ])->validate();
 
         if (! $validated['familleId']) {
+            $this->audits->enregistrer([
+                'user_id' => $request->user()?->id,
+                'action' => 'PROGRAMMATION_FAMILLE_DISCIPLE_RETIREE',
+                'entite_type' => 'programmation_famille_disciple',
+                'id_entite' => $semaineDebut,
+                'adresse_ip' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
             ProgrammationFamilleDisciple::query()->whereKey($semaineDebut)->delete();
 
             return response()->json(['data' => null]);
@@ -79,6 +91,19 @@ class ProgrammationFamilleDiscipleController extends Controller
             ['semaine_debut' => $semaineDebut],
             ['id_famille_disciple' => $famille->id_famille_disciple, 'user_id' => $request->user()->id],
         );
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PROGRAMMATION_FAMILLE_DISCIPLE_DEFINIE',
+            'entite_type' => 'programmation_famille_disciple',
+            'id_entite' => $semaineDebut,
+            'nouvelles_valeurs' => [
+                'idFamilleDisciple' => $famille->id_famille_disciple,
+                'familleNom' => $famille->nom,
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json(['data' => [
             'semaineDebut' => $programmation->semaine_debut->toDateString(),

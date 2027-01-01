@@ -8,6 +8,7 @@ use App\Http\Resources\Famille\AffectationMembreResource;
 use App\Http\Resources\Famille\PresenceResource;
 use App\Services\Acces\AccesPageService;
 use App\Services\Acces\PerimetreAccesService;
+use App\Services\Audit\AuditLogService;
 use App\Services\Famille\SuiviMembreService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class PresenceFamilleController extends Controller
         private SuiviMembreService $suivi,
         private PerimetreAccesService $perimetre,
         private AccesPageService $accesPages,
+        private AuditLogService $audits,
     ) {}
 
     public function synchroniser(Request $request, string $familleId): JsonResponse
@@ -54,6 +56,19 @@ class PresenceFamilleController extends Controller
             $donnees['lignes'],
             $request->user()?->id,
         );
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PRESENCES_FAMILLE_ENREGISTREES',
+            'entite_type' => 'famille_impact',
+            'id_entite' => $familleId,
+            'nouvelles_valeurs' => [
+                'dateReunion' => $donnees['date_reunion'],
+                'nombreLignes' => count($donnees['lignes']),
+            ],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json([
             'affectations' => AffectationMembreResource::collection($resultat['affectations'])->resolve(),
