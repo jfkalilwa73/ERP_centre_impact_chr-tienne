@@ -7,6 +7,7 @@ use App\Http\Requests\Identite\StorePersonneRequest;
 use App\Http\Requests\Identite\UpdatePersonneRequest;
 use App\Http\Resources\Identite\PersonneResource;
 use App\Models\Personne;
+use App\Services\Audit\AuditLogService;
 use App\Services\Identite\PersonneService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,8 @@ use OpenApi\Attributes as OA;
 class PersonneController extends Controller
 {
     public function __construct(
-        private PersonneService $personnes
+        private PersonneService $personnes,
+        private AuditLogService $audits,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -73,6 +75,16 @@ class PersonneController extends Controller
     {
         $personne = $this->personnes->creer($request->validated());
 
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERSONNE_CREATED',
+            'entite_type' => 'personne',
+            'id_entite' => (string) $personne->id_personne,
+            'nouvelles_valeurs' => $personne->only(['nom', 'prenom', 'postnom', 'telephone', 'statut']),
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         return (new PersonneResource($personne))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
@@ -88,7 +100,19 @@ class PersonneController extends Controller
     public function update(UpdatePersonneRequest $request, string $personneId): JsonResponse
     {
         $personne = $this->personnes->trouver($personneId);
+        $anciennesValeurs = $personne->only(['nom', 'prenom', 'postnom', 'telephone', 'statut']);
         $personne = $this->personnes->modifier($personne, $request->validated());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERSONNE_UPDATED',
+            'entite_type' => 'personne',
+            'id_entite' => (string) $personne->id_personne,
+            'anciennes_valeurs' => $anciennesValeurs,
+            'nouvelles_valeurs' => $personne->only(['nom', 'prenom', 'postnom', 'telephone', 'statut']),
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new PersonneResource($personne))->resolve());
     }
@@ -114,8 +138,18 @@ class PersonneController extends Controller
             new OA\Response(response: 409, description: 'Personne encore active'),
         ]
     )]
-    public function destroy(Personne $personne): Response
+    public function destroy(Request $request, Personne $personne): Response
     {
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'PERSONNE_DELETED',
+            'entite_type' => 'personne',
+            'id_entite' => (string) $personne->id_personne,
+            'anciennes_valeurs' => $personne->only(['nom', 'prenom', 'postnom', 'telephone', 'statut']),
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         $this->personnes->supprimer($personne);
 
         return response()->noContent();
