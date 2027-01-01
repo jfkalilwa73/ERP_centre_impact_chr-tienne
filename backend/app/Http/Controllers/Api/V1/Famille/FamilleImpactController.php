@@ -9,6 +9,7 @@ use App\Http\Resources\Famille\FamilleImpactResource;
 use App\Http\Resources\Identite\PersonneResource;
 use App\Services\Acces\AccesPageService;
 use App\Services\Acces\PerimetreAccesService;
+use App\Services\Audit\AuditLogService;
 use App\Services\Famille\FamilleImpactService;
 use App\Services\Identite\PersonneService;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ class FamilleImpactController extends Controller
         private AccesPageService $accesPages,
         private PerimetreAccesService $perimetre,
         private PersonneService $personnes,
+        private AuditLogService $audits,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -44,6 +46,16 @@ class FamilleImpactController extends Controller
     public function store(StoreFamilleImpactRequest $request): JsonResponse
     {
         $famille = $this->familles->creer($request->validated());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'FAMILLE_IMPACT_CREATED',
+            'entite_type' => 'famille_impact',
+            'id_entite' => (string) $famille->id_famille,
+            'nouvelles_valeurs' => ['nom' => $famille->nom, 'code' => $famille->code],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new FamilleImpactResource($famille))->resolve(), Response::HTTP_CREATED);
     }
@@ -89,7 +101,20 @@ class FamilleImpactController extends Controller
     public function update(UpdateFamilleImpactRequest $request, string $familleId): JsonResponse
     {
         $this->exigerPerimetre($request, $familleId);
-        $famille = $this->familles->modifier($this->familles->trouver($familleId), $request->validated());
+        $famille = $this->familles->trouver($familleId);
+        $anciennesValeurs = $famille->only(['nom', 'code', 'actif']);
+        $famille = $this->familles->modifier($famille, $request->validated());
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'FAMILLE_IMPACT_UPDATED',
+            'entite_type' => 'famille_impact',
+            'id_entite' => (string) $famille->id_famille,
+            'anciennes_valeurs' => $anciennesValeurs,
+            'nouvelles_valeurs' => $famille->only(['nom', 'code', 'actif']),
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return response()->json((new FamilleImpactResource($famille))->resolve());
     }
@@ -97,7 +122,19 @@ class FamilleImpactController extends Controller
     public function destroy(Request $request, string $familleId): Response
     {
         $this->exigerPerimetre($request, $familleId);
-        $this->familles->supprimer($this->familles->trouver($familleId));
+        $famille = $this->familles->trouver($familleId);
+
+        $this->audits->enregistrer([
+            'user_id' => $request->user()?->id,
+            'action' => 'FAMILLE_IMPACT_DELETED',
+            'entite_type' => 'famille_impact',
+            'id_entite' => (string) $famille->id_famille,
+            'anciennes_valeurs' => ['nom' => $famille->nom, 'code' => $famille->code],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        $this->familles->supprimer($famille);
 
         return response()->noContent();
     }
