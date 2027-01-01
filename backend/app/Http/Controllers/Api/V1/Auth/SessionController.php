@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\Auth\SessionResource;
+use App\Services\Audit\AuditLogService;
 use App\Services\Auth\SessionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,7 +17,8 @@ use OpenApi\Attributes as OA;
 class SessionController extends Controller
 {
     public function __construct(
-        private SessionService $sessions
+        private SessionService $sessions,
+        private AuditLogService $audits,
     ) {}
 
     #[OA\Post(
@@ -75,11 +77,35 @@ class SessionController extends Controller
     )]
     public function login(LoginRequest $request): SessionResource
     {
-        $user = $this->sessions->login(
-            $request->validated('email'),
-            $request->validated('password'),
-            $request->validated('codeTotp'),
-        );
+        try {
+            $user = $this->sessions->login(
+                $request->validated('email'),
+                $request->validated('password'),
+                $request->validated('codeTotp'),
+            );
+        } catch (\Throwable $exception) {
+            $this->audits->enregistrer([
+                'user_id' => null,
+                'action' => 'SESSION_LOGIN_FAILED',
+                'entite_type' => 'compte',
+                'id_entite' => mb_substr((string) $request->validated('email'), 0, 64),
+                'nouvelles_valeurs' => ['motif' => $exception->getMessage()],
+                'adresse_ip' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            throw $exception;
+        }
+
+        $this->audits->enregistrer([
+            'user_id' => $user->id,
+            'action' => 'SESSION_LOGIN',
+            'entite_type' => 'compte',
+            'id_entite' => (string) $user->id,
+            'nouvelles_valeurs' => ['email' => $user->email],
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return new SessionResource($user);
     }
@@ -95,8 +121,19 @@ class SessionController extends Controller
             new OA\Response(response: 401, description: 'Non authentifié'),
         ]
     )]
-    public function logout(): Response
+    public function logout(Request $request): Response
     {
+        $user = $request->user();
+
+        $this->audits->enregistrer([
+            'user_id' => $user?->id,
+            'action' => 'SESSION_LOGOUT',
+            'entite_type' => 'compte',
+            'id_entite' => (string) ($user?->id ?? 'inconnu'),
+            'adresse_ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
         $this->sessions->logout();
 
         return response()->noContent();
