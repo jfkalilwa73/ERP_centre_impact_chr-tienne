@@ -8,13 +8,31 @@ const LOGIN_PATH = '/auth/login'
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
   withCredentials: true,
-  withXSRFToken: true,
-  xsrfCookieName: 'XSRF-TOKEN',
-  xsrfHeaderName: 'X-XSRF-TOKEN',
+  // Le X-XSRF-TOKEN est pose manuellement dans l'intercepteur ci-dessous :
+  // axios enverrait la valeur brute du cookie (URL-encodee, %3D), alors que
+  // Laravel doit la dechiffrer — d'ou des 419 "CSRF token mismatch".
+  withXSRFToken: false,
   headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
 })
 
+function jetonXsrf(): string | undefined {
+  const cookie = document.cookie
+    .split('; ')
+    .find((entry) => entry.startsWith('XSRF-TOKEN='))
+  if (!cookie) return undefined
+  try {
+    return decodeURIComponent(cookie.slice('XSRF-TOKEN='.length))
+  } catch {
+    return cookie.slice('XSRF-TOKEN='.length)
+  }
+}
+
 api.interceptors.request.use((config) => {
+  const xsrf = jetonXsrf()
+  if (xsrf) {
+    config.headers['X-XSRF-TOKEN'] = xsrf
+  }
+
   // FormData : laisser le navigateur poser multipart + boundary
   // (sinon le Content-Type JSON par défaut fait échouer l'upload photo).
   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
