@@ -462,7 +462,7 @@ function UniteSection({ titre, children }: { titre: string; children: ReactNode 
   return (
     <ApparitionScroll>
       <h2 className="text-sm font-semibold text-slate-900">{titre}</h2>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
+      <div className="mt-3 grid grid-cols-2 gap-4 xl:grid-cols-3">{children}</div>
     </ApparitionScroll>
   )
 }

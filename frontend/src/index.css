@@ -721,6 +721,10 @@ html:not([data-theme='dark']) .bg-emerald-50 {
   z-index: 2;
 }
 
+.carte-osm .maplibregl-popup-content {
+  color: #1e293b;
+}
+
 .carte-osm-choix .maplibregl-canvas {
   cursor: crosshair;
 }

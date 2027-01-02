@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ExpressionSpecification, Map as CarteMap, Marker } from 'maplibre-gl'
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { cn } from '@/lib/cn'
 
@@ -27,11 +26,11 @@ export function carteIndisponible() {
   return typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)
 }
 
-function webgl2Disponible() {
+function webglDisponible() {
   if (typeof document === 'undefined') return false
   try {
     const canevas = document.createElement('canvas')
-    return !!(canevas.getContext('webgl2') || canevas.getContext('experimental-webgl2'))
+    return !!(canevas.getContext('webgl') || canevas.getContext('experimental-webgl'))
   } catch {
     return false
   }
@@ -53,9 +52,20 @@ function echapper(valeur: string) {
 type MapLibreNs = typeof import('maplibre-gl')
 
 function bibliotheque(module: MapLibreNs): MapLibreNs {
-  if (typeof module.Map === 'function') return module
-  const defaut = (module as MapLibreNs & { default?: MapLibreNs }).default
-  return defaut && typeof defaut.Map === 'function' ? defaut : module
+  const candidats: unknown[] = [module]
+  let courant: unknown = module
+  for (let i = 0; i < 4 && courant && typeof courant === 'object'; i++) {
+    const suivant = (courant as { default?: unknown }).default
+    if (!suivant) break
+    candidats.push(suivant)
+    courant = suivant
+  }
+  const global_ = (globalThis as { maplibregl?: unknown }).maplibregl
+  if (global_) candidats.push(global_)
+  for (const candidat of candidats) {
+    if (candidat && typeof (candidat as MapLibreNs).Map === 'function') return candidat as MapLibreNs
+  }
+  return module
 }
 
 function pastille(selection: boolean) {
@@ -190,7 +200,6 @@ export function CarteOsm({
       if (abandon || carteRef.current) return
       const lib = bibliotheque(module)
       libRef.current = lib
-      lib.setWorkerUrl(maplibreWorkerUrl)
       const carte = new lib.Map({
         container: element,
         style: STYLE_CARTE,
@@ -202,12 +211,13 @@ export function CarteOsm({
         attributionControl: { compact: true },
       })
       carteRef.current = carte
+      let chargee = false
       carte.on('error', (evenement) => {
         const detail = evenement?.error
         const nom = detail && typeof detail === 'object' && 'name' in detail ? String((detail as { name?: unknown }).name) : ''
         const message = detail instanceof Error ? detail.message : String(detail ?? '')
-        if (nom === 'GPUInitializationError' || /WebGL2/i.test(message)) {
-          setErreurCarte('webgl2')
+        if (nom === 'GPUInitializationError' || /WebGL/i.test(message)) {
+          setErreurCarte('webgl')
         } else {
           console.error('CarteOsm:', message || evenement)
           setErreurCarte('autre')
@@ -216,6 +226,7 @@ export function CarteOsm({
       carte.addControl(new lib.NavigationControl({ visualizePitch: true, showCompass: true }), 'top-left')
       carte.on('load', () => {
         if (abandon) return
+        chargee = true
         activerRelief(carte)
         dessinerRef.current()
         const cible = volRef.current
@@ -223,10 +234,12 @@ export function CarteOsm({
         carte.resize()
       })
       // Timeout : si la carte ne charge pas (tuiles bloquees, rendu GPU en echec),
-      // on affiche un message au lieu d'un ecran blanc.
+      // on affiche un message au lieu d'un ecran blanc. On se base sur l'evenement
+      // "load" (rendu initial) et non sur loaded(), qui attend aussi le relief
+      // Mapterhorn dont certaines tuiles peuvent echouer sans bloquer l'affichage.
       window.setTimeout(() => {
-        if (abandon) return
-        if (!carte.loaded()) setErreurCarte('timeout')
+        if (abandon || chargee) return
+        setErreurCarte('timeout')
       }, 12000)
       carte.on('click', (event) => {
         choixRef.current?.(
@@ -261,7 +274,7 @@ export function CarteOsm({
     return <div className={cn('rounded-xl bg-slate-50', hauteur, className)} />
   }
 
-  if (!webgl2Disponible() || erreurCarte === 'webgl2') {
+  if (!webglDisponible() || erreurCarte === 'webgl') {
     return (
       <div
         className={cn(
@@ -270,7 +283,7 @@ export function CarteOsm({
           className,
         )}
       >
-        La carte 3D nécessite WebGL2, non pris en charge par ce navigateur. Utilisez Chrome récent ou un autre appareil.
+        La carte nécessite WebGL, non pris en charge par ce navigateur. Utilisez un navigateur récent ou un autre appareil.
       </div>
     )
   }
@@ -284,9 +297,21 @@ export function CarteOsm({
           className,
         )}
       >
-        {erreurCarte === 'timeout'
-          ? 'La carte met trop de temps à charger. Vérifiez votre connexion ou réessayez plus tard.'
-          : 'La carte a rencontré une erreur de chargement. Réessayez ou utilisez un autre appareil.'}
+        {erreurCarte === 'timeout' ? (
+          <span>
+            La carte met trop de temps à charger. Vérifiez votre connexion ou{' '}
+            <button
+              type="button"
+              className="font-medium text-violet-700 underline underline-offset-2 hover:text-violet-900"
+              onClick={() => window.location.reload()}
+            >
+              cliquez ici pour réessayer
+            </button>
+            .
+          </span>
+        ) : (
+          'La carte a rencontré une erreur de chargement. Réessayez ou utilisez un autre appareil.'
+        )}
       </div>
     )
   }
