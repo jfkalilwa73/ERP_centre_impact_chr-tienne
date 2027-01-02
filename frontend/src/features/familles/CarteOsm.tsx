@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ExpressionSpecification, Map as CarteMap, Marker } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { cn } from '@/lib/cn'
@@ -81,25 +81,22 @@ function pastille(selection: boolean) {
   return element
 }
 
-function activerRelief(carte: CarteMap) {
+function estMobile() {
+  if (typeof navigator === 'undefined') return false
+  return /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (typeof window !== 'undefined' && window.innerWidth < 768)
+}
+
+function activerRelief(carte: CarteMap, mobile: boolean) {
   try {
-    if (!carte.getSource('relief')) {
-      carte.addSource('relief', {
-        type: 'raster-dem',
-        tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
-        tileSize: 512,
-        encoding: 'terrarium',
-        attribution:
-          '<a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener noreferrer">© Mapterhorn</a>',
-      })
-    }
-    carte.setTerrain({ source: 'relief', exaggeration: 1.35 })
+    // Le terrain Mapterhorn renvoie des 404 en continu : on le desactive pour
+    // eviter les requetes qui echouent et le travail GPU inutile. Le rendu 3D
+    // reste assure par le pitch et l'extrusion des batiments.
     if (carte.getLayer('building-3d')) {
       carte.setLayerZoomRange('building-3d', 13, 24)
-      carte.setPaintProperty('building-3d', 'fill-extrusion-height', HAUTEUR_BATIMENTS)
+      carte.setPaintProperty('building-3d', 'fill-extrusion-height', mobile ? 0 : HAUTEUR_BATIMENTS)
     }
   } catch {
-    // La vue inclinée reste utilisable si le relief ou les hauteurs sont refusés.
+    // La vue reste utilisable si les hauteurs sont refusees.
   }
 }
 
@@ -136,11 +133,12 @@ export function CarteOsm({
   const choixRef = useRef(onChoisir)
   const volRef = useRef(vol)
   const [erreurCarte, setErreurCarte] = useState<string | null>(null)
+  const [tentative, setTentative] = useState(0)
   volRef.current = vol
   const dessinerRef = useRef<() => void>(() => {})
   const vueReglee = useRef(false)
   choixRef.current = onChoisir
-  const cle = JSON.stringify({ marqueurs, selection })
+  const cle = useMemo(() => JSON.stringify({ marqueurs, selection }), [marqueurs, selection])
 
   dessinerRef.current = () => {
     const lib = libRef.current
@@ -200,14 +198,15 @@ export function CarteOsm({
       if (abandon || carteRef.current) return
       const lib = bibliotheque(module)
       libRef.current = lib
+      const mobile = estMobile()
       const carte = new lib.Map({
         container: element,
         style: STYLE_CARTE,
         center: [CENTRE_KINSHASA.longitude, CENTRE_KINSHASA.latitude],
         zoom: CENTRE_KINSHASA.zoom,
-        pitch: 58,
+        pitch: mobile ? 30 : 58,
         bearing: -18,
-        maxPitch: 72,
+        maxPitch: mobile ? 45 : 72,
         attributionControl: { compact: true },
       })
       carteRef.current = carte
@@ -227,7 +226,7 @@ export function CarteOsm({
       carte.on('load', () => {
         if (abandon) return
         chargee = true
-        activerRelief(carte)
+        activerRelief(carte, mobile)
         dessinerRef.current()
         const cible = volRef.current
         if (cible) voler(carte, cible)
@@ -259,7 +258,7 @@ export function CarteOsm({
       libRef.current = null
       vueReglee.current = false
     }
-  }, [])
+  }, [tentative])
 
   useEffect(() => {
     if (carteRef.current?.isStyleLoaded()) dessinerRef.current()
@@ -303,7 +302,10 @@ export function CarteOsm({
             <button
               type="button"
               className="font-medium text-violet-700 underline underline-offset-2 hover:text-violet-900"
-              onClick={() => window.location.reload()}
+              onClick={() => {
+                setErreurCarte(null)
+                setTentative((t) => t + 1)
+              }}
             >
               cliquez ici pour réessayer
             </button>
