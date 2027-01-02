@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ExpressionSpecification, Map as CarteMap, Marker } from 'maplibre-gl'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -25,6 +25,16 @@ const HAUTEUR_BATIMENTS: ExpressionSpecification = [
 
 export function carteIndisponible() {
   return typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)
+}
+
+function webgl2Disponible() {
+  if (typeof document === 'undefined') return false
+  try {
+    const canevas = document.createElement('canvas')
+    return !!(canevas.getContext('webgl2') || canevas.getContext('experimental-webgl2'))
+  } catch {
+    return false
+  }
 }
 
 function echapper(valeur: string) {
@@ -115,6 +125,7 @@ export function CarteOsm({
   const pastillesRef = useRef<Marker[]>([])
   const choixRef = useRef(onChoisir)
   const volRef = useRef(vol)
+  const [erreurCarte, setErreurCarte] = useState<string | null>(null)
   volRef.current = vol
   const dessinerRef = useRef<() => void>(() => {})
   const vueReglee = useRef(false)
@@ -191,7 +202,16 @@ export function CarteOsm({
         attributionControl: { compact: true },
       })
       carteRef.current = carte
-      carte.on('error', () => {})
+      carte.on('error', (evenement) => {
+        const detail = evenement?.error
+        const nom = detail && typeof detail === 'object' && 'name' in detail ? String((detail as { name?: unknown }).name) : ''
+        const message = detail instanceof Error ? detail.message : String(detail ?? evenement?.message ?? '')
+        if (nom === 'GPUInitializationError' || /WebGL2/i.test(message)) {
+          setErreurCarte('webgl2')
+        } else {
+          console.error('CarteOsm:', message || evenement)
+        }
+      })
       carte.addControl(new lib.NavigationControl({ visualizePitch: true, showCompass: true }), 'top-left')
       carte.on('load', () => {
         if (abandon) return
@@ -232,6 +252,20 @@ export function CarteOsm({
 
   if (carteIndisponible()) {
     return <div className={cn('rounded-xl bg-slate-50', hauteur, className)} />
+  }
+
+  if (!webgl2Disponible() || erreurCarte === 'webgl2') {
+    return (
+      <div
+        className={cn(
+          'flex items-center justify-center rounded-xl bg-slate-100 p-4 text-center text-sm text-slate-600',
+          hauteur,
+          className,
+        )}
+      >
+        La carte 3D nécessite WebGL2, non pris en charge par ce navigateur. Utilisez Chrome récent ou un autre appareil.
+      </div>
+    )
   }
 
   return (
