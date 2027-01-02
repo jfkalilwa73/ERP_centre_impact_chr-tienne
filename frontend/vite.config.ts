@@ -69,7 +69,7 @@ export default defineConfig({
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin',
-      'Content-Security-Policy': "default-src 'self'; connect-src 'self' http://localhost:8000 ws://localhost:3000; img-src 'self' data: blob: https: http://localhost:8000; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'",
+      'Content-Security-Policy': "default-src 'self'; connect-src 'self' http://localhost:8000 ws://localhost:3000 https://api.maptiler.com https://tiles.mapterhorn.com https://nominatim.openstreetmap.org; img-src 'self' data: blob: https: http://localhost:8000; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'",
     },
     watch: {
       usePolling: true,

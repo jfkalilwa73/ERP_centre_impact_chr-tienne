@@ -63,8 +63,12 @@ server {
         try_files $uri =404;
     }
 
-    location ~* \.(?:js|css|png|jpe?g|gif|svg|ico|woff2?)$ {
+    location ~* \.(?:js|mjs|css|png|jpe?g|gif|svg|ico|woff2?)$ {
         try_files $uri =404;
+        # .mjs n'a pas d'entree dans mime.types de nginx : sans ce
+        # default_type il part en octet-stream et le navigateur
+        # refuse d'executer le worker maplibre (carte blanche).
+        default_type application/javascript;
         expires 1y;
         add_header Cache-Control "public, immutable";
         access_log off;

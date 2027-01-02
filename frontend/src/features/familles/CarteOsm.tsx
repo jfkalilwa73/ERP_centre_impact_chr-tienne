@@ -13,7 +13,7 @@ export type MarqueurCarte = {
 }
 
 const CENTRE_KINSHASA = { latitude: -4.36, longitude: 15.32, zoom: 14.2 }
-const STYLE_CARTE = 'https://tiles.openfreemap.org/styles/liberty'
+const STYLE_CARTE = 'https://api.maptiler.com/maps/streets-v4-dark/style.json?key=WQaSAivBYpJoyldsRvKG'
 const HAUTEUR_BATIMENT_DEFAUT = 12
 
 const HAUTEUR_BATIMENTS: ExpressionSpecification = [
