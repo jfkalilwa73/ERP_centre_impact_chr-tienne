@@ -205,7 +205,7 @@ export function CarteOsm({
       carte.on('error', (evenement) => {
         const detail = evenement?.error
         const nom = detail && typeof detail === 'object' && 'name' in detail ? String((detail as { name?: unknown }).name) : ''
-        const message = detail instanceof Error ? detail.message : String(detail ?? evenement?.message ?? '')
+        const message = detail instanceof Error ? detail.message : String(detail ?? '')
         if (nom === 'GPUInitializationError' || /WebGL2/i.test(message)) {
           setErreurCarte('webgl2')
         } else {
