@@ -1,26 +1,15 @@
 import { z } from 'zod'
 import type { SiteCreate, SiteUpdate } from '@/types'
+import { codeSchema, nomSchema, telephoneSchema } from '@/lib/validation'
 
 /**
  * Reflète SiteCreate / SiteUpdate du contrat : code ≤ 20, nom ≤ 100,
  * téléphone obligatoire ≤ 20, ville/pays ≤ 100.
  */
 export const siteSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(1, 'Le code est obligatoire.')
-    .max(20, 'Le code ne peut pas dépasser 20 caractères.'),
-  nom: z
-    .string()
-    .trim()
-    .min(1, 'Le nom est obligatoire.')
-    .max(100, 'Le nom ne peut pas dépasser 100 caractères.'),
-  telephone: z
-    .string()
-    .trim()
-    .min(1, 'Le numéro d’accueil est obligatoire.')
-    .max(20, 'Le numéro ne peut pas dépasser 20 caractères.'),
+  code: codeSchema('Le code'),
+  nom: nomSchema('Le nom'),
+  telephone: telephoneSchema(true),
   adresse: z.string().trim(),
   ville: z.string().trim().max(100, 'La ville ne peut pas dépasser 100 caractères.'),
   pays: z.string().trim().max(100, 'Le pays ne peut pas dépasser 100 caractères.'),

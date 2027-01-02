@@ -1021,16 +1021,13 @@ function SuiviCultesPanel({
             ))}
           </div>
           {nombrePages > 1 && (
-            <nav className="flex flex-wrap items-center justify-between gap-3 pt-1" aria-label="Pagination des personnes suivies">
-              <p className="text-sm text-slate-500">Page {pageCourante} sur {nombrePages}</p>
-              <div className="flex items-center gap-2">
-                <Button type="button" variant="secondary" size="sm" onClick={() => setPageMembres(pageCourante - 1)} disabled={pageCourante <= 1}>
-                  Précédent
-                </Button>
-                <Button type="button" variant="secondary" size="sm" onClick={() => setPageMembres(pageCourante + 1)} disabled={pageCourante >= nombrePages}>
-                  Suivant
-                </Button>
-              </div>
+            <nav className="flex items-center justify-end gap-2 pt-1" aria-label="Pagination des personnes suivies">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setPageMembres(pageCourante - 1)} disabled={pageCourante <= 1}>
+                Précédent
+              </Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setPageMembres(pageCourante + 1)} disabled={pageCourante >= nombrePages}>
+                Suivant
+              </Button>
             </nav>
           )}
             </>

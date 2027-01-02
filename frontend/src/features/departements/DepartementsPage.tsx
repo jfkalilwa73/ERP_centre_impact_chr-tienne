@@ -607,12 +607,8 @@ export function DepartementsPage() {
           </div>
 
           {totalCount > PAGE_SIZE && (
-            <div className="flex items-center justify-between text-sm text-slate-500">
-              <p>
-                {totalCount} département{totalCount > 1 ? 's' : ''} · page {currentPage} / {totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button
+            <div className="flex items-center justify-end gap-2 text-sm text-slate-500">
+              <Button
                   variant="secondary"
                   size="sm"
                   disabled={page <= 1}
@@ -628,7 +624,6 @@ export function DepartementsPage() {
                 >
                   Suivant
                 </Button>
-              </div>
             </div>
           )}
         </>

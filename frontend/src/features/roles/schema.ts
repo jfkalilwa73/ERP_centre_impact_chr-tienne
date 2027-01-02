@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { RoleCreate, RoleUpdate } from '@/types'
+import { nomSchema } from '@/lib/validation'
 
 const roleCodePattern = /^[A-Za-z][A-Za-z0-9_]*$/
 
@@ -13,11 +14,7 @@ export const roleSchema = z.object({
     .trim()
     .min(1, 'Le code est obligatoire.')
         .regex(roleCodePattern, 'Le code ne peut contenir que des lettres, chiffres ou underscores.'),
-  nom: z
-    .string()
-    .trim()
-    .min(1, 'Le nom est obligatoire.')
-    .max(100, 'Le nom ne peut pas dépasser 100 caractères.'),
+  nom: nomSchema('Le nom'),
   description: z.string(),
   niveauConfidentialite: z
     .number()

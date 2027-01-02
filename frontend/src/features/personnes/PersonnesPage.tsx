@@ -28,7 +28,6 @@ import { PersonneAvatar } from './PersonneAvatar'
 import { toPersonneCreate, type PersonneEditFormValues } from './schema'
 
 const PAGE_SIZE = 20
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 const CATALOG_LIMIT = 100
 
 function pagesAutour(page: number, totalPages: number): (number | '…')[] {
@@ -130,7 +129,6 @@ export function PersonnesPage() {
   const [departementFilter, setDepartementFilter] = useState('')
   const [familleFilter, setFamilleFilter] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [formOpen, setFormOpen] = useState(false)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   const [formError, setFormError] = useState<string>()
@@ -144,7 +142,7 @@ export function PersonnesPage() {
   const catalogQuery = usePersonnes({ page: 1, limit: CATALOG_LIMIT })
   const currentQuery = usePersonnes({
     page,
-    limit: pageSize,
+    limit: PAGE_SIZE,
     q: submittedSearch || undefined,
     statut: (statutFilter || undefined) as PersonneStatut | undefined,
   })
@@ -231,8 +229,7 @@ export function PersonnesPage() {
     })
   }, [catalog, departementByPersonne, departementFilter, familleByPersonne, familleFilter])
 
-  const totalPages = Math.max(1, Math.ceil((currentQuery.data?.pagination.total ?? 0) / pageSize))
-  const totalPersonnes = currentQuery.data?.pagination.total ?? filtered.length
+  const totalPages = Math.max(1, Math.ceil((currentQuery.data?.pagination.total ?? 0) / PAGE_SIZE))
   const personnes = filtered
 
   const resetPage = () => setPage(1)
@@ -396,7 +393,7 @@ export function PersonnesPage() {
 
       {hasUnitFilter && (
         <Alert variant="info" title="Filtres par unité limités à la page affichée">
-          La recherche et le statut sont filtrés par l’API. Le département et la famille sont filtrés sur les {pageSize}
+          La recherche et le statut sont filtrés par l’API. Le département et la famille sont filtrés sur les {PAGE_SIZE}
           personnes de cette page ; l’API doit les prendre en charge pour filtrer toute la base.
         </Alert>
       )}
@@ -520,32 +517,8 @@ export function PersonnesPage() {
           </div>
 
       {totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
-              <div className="flex items-center gap-3">
-                <p>
-                  Page {page} / {totalPages} · {totalPersonnes} personne{totalPersonnes > 1 ? 's' : ''}
-                </p>
-                <label className="flex items-center gap-2 text-xs">
-                  <span>Par page</span>
-                  <Select
-                    value={pageSize}
-                    onChange={(event) => {
-                      setPageSize(Number(event.target.value))
-                      resetPage()
-                    }}
-                    aria-label="Personnes par page"
-                    className="w-auto py-1 text-xs"
-                  >
-                    {PAGE_SIZE_OPTIONS.map((taille) => (
-                      <option key={taille} value={taille}>
-                        {taille}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              </div>
-              <div className="flex items-center gap-1">
-                <Button
+            <div className="flex items-center justify-end gap-1 text-sm text-slate-500">
+              <Button
                   variant="secondary"
                   size="sm"
                   disabled={page <= 1}
@@ -584,7 +557,6 @@ export function PersonnesPage() {
                 >
                   Suivant
                 </Button>
-              </div>
             </div>
           )}
         </>

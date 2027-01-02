@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { PersonneCreate, PersonneUpdate } from '@/types'
+import { nomSchema, postnomSchema, telephoneSchema } from '@/lib/validation'
 
 const sexeSchema = z.enum(['M', 'F'])
 const statutSchema = z.enum(['actif', 'inactif', 'archive'])
@@ -9,20 +10,12 @@ const statutSchema = z.enum(['actif', 'inactif', 'archive'])
  * téléphone ≤ 20, statut parmi actif / inactif / archive.
  */
 export const personneSchema = z.object({
-  nom: z
-    .string()
-    .trim()
-    .min(1, 'Le nom est obligatoire.')
-    .max(100, 'Le nom ne peut pas dépasser 100 caractères.'),
-  prenom: z
-    .string()
-    .trim()
-    .min(1, 'Le prénom est obligatoire.')
-    .max(100, 'Le prénom ne peut pas dépasser 100 caractères.'),
-  postnom: z.string().trim().max(100, 'Le postnom ne peut pas dépasser 100 caractères.'),
+  nom: nomSchema('Le nom'),
+  prenom: nomSchema('Le prénom'),
+  postnom: postnomSchema(),
   dateNaissance: z.string(),
   sexe: z.union([z.literal(''), sexeSchema]),
-  telephone: z.string().trim().max(20, 'Le numéro ne peut pas dépasser 20 caractères.'),
+  telephone: telephoneSchema(),
   adresse: z.string().trim(),
   statut: statutSchema,
 })

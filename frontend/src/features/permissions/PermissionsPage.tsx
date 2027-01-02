@@ -291,13 +291,8 @@ export function PermissionsPage() {
           </div>
 
           {pagination && pagination.total > PAGE_SIZE && (
-            <div className="flex items-center justify-between text-sm text-slate-500">
-              <p>
-                {pagination.total} permission{pagination.total > 1 ? 's' : ''} · page{' '}
-                {pagination.page} / {totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button
+            <div className="flex items-center justify-end gap-2 text-sm text-slate-500">
+              <Button
                   variant="secondary"
                   size="sm"
                   disabled={page <= 1}
@@ -313,7 +308,6 @@ export function PermissionsPage() {
                 >
                   Suivant
                 </Button>
-              </div>
             </div>
           )}
         </>

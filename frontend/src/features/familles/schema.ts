@@ -1,17 +1,10 @@
 import { z } from 'zod'
 import type { FamilleImpact, FamilleImpactCreate, FamilleImpactUpdate } from '@/types'
+import { codeSchema, nomSchema } from '@/lib/validation'
 
 export const familleSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(1, 'Le code est obligatoire.')
-    .max(20, 'Le code ne peut pas dépasser 20 caractères.'),
-  nom: z
-    .string()
-    .trim()
-    .min(1, 'Le nom est obligatoire.')
-    .max(100, 'Le nom ne peut pas dépasser 100 caractères.'),
+  code: codeSchema('Le code'),
+  nom: nomSchema('Le nom'),
   latitude: z.number().gte(-90).lte(90).nullable(),
   longitude: z.number().gte(-180).lte(180).nullable(),
   mission: z.string(),
