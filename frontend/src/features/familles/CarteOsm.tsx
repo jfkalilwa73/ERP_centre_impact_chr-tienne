@@ -210,6 +210,7 @@ export function CarteOsm({
           setErreurCarte('webgl2')
         } else {
           console.error('CarteOsm:', message || evenement)
+          setErreurCarte('autre')
         }
       })
       carte.addControl(new lib.NavigationControl({ visualizePitch: true, showCompass: true }), 'top-left')
@@ -221,6 +222,12 @@ export function CarteOsm({
         if (cible) voler(carte, cible)
         carte.resize()
       })
+      // Timeout : si la carte ne charge pas (tuiles bloquees, rendu GPU en echec),
+      // on affiche un message au lieu d'un ecran blanc.
+      window.setTimeout(() => {
+        if (abandon) return
+        if (!carte.loaded()) setErreurCarte('timeout')
+      }, 12000)
       carte.on('click', (event) => {
         choixRef.current?.(
           Math.round(event.lngLat.lat * 1e6) / 1e6,
@@ -264,6 +271,22 @@ export function CarteOsm({
         )}
       >
         La carte 3D nécessite WebGL2, non pris en charge par ce navigateur. Utilisez Chrome récent ou un autre appareil.
+      </div>
+    )
+  }
+
+  if (erreurCarte === 'autre' || erreurCarte === 'timeout') {
+    return (
+      <div
+        className={cn(
+          'flex items-center justify-center rounded-xl bg-slate-100 p-4 text-center text-sm text-slate-600',
+          hauteur,
+          className,
+        )}
+      >
+        {erreurCarte === 'timeout'
+          ? 'La carte met trop de temps à charger. Vérifiez votre connexion ou réessayez plus tard.'
+          : 'La carte a rencontré une erreur de chargement. Réessayez ou utilisez un autre appareil.'}
       </div>
     )
   }
